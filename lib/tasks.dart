@@ -1,3 +1,12 @@
+enum Heat {
+  hot('Hot'),
+  warm('Warm'),
+  cold('Cold');
+
+  const Heat(this.label);
+  final String label;
+}
+
 enum Activity {
   enquiry('New enquiry', 'Call client', 4),
   missed('No answer', 'Call again', 5),
@@ -21,6 +30,7 @@ class Task {
   final double area, rate, labour;
   bool get job => stage == Activity.confirmed || stage == Activity.roofing;
   String get location => [site, project].where((s) => s.isNotEmpty).join(' · ');
+  final Heat? heat;
   final Activity stage;
   final DateTime due;
   final bool repeat;
@@ -33,6 +43,7 @@ class Task {
     this.due,
     this.repeat,
     this.history, {
+    this.heat,
     this.phone = "",
     this.project = "",
     this.area = 0,
@@ -59,6 +70,7 @@ class Task {
         '${now.toLocal().toString().substring(0, 16)}  ·  ${next.label}${note.isEmpty ? "" : " · $note"}',
         ...history,
       ],
+      heat: heat,
       phone: phone,
       project: project,
       area: area,
@@ -69,6 +81,7 @@ class Task {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'heat': heat?.name,
     'phone': phone,
     'project': project,
     'area': area,
@@ -89,6 +102,7 @@ class Task {
     DateTime.fromMillisecondsSinceEpoch(m['due']),
     m['repeat'],
     List<String>.from(m['history']),
+    heat: Heat.values.where((h) => h.name == m['heat']).firstOrNull,
     phone: m['phone'] ?? '',
     project: m['project'] ?? '',
     area: (m['area'] ?? 0).toDouble(),
@@ -120,4 +134,38 @@ List<Alert> plan(List<Task> tasks, DateTime now, {int capacity = 60}) {
         : a.id.compareTo(b.id),
   );
   return queue.take(capacity).toList();
+}
+
+DateTime evening(DateTime day) => DateTime(day.year, day.month, day.day, 18);
+
+List<Task> pendingFor(
+  Iterable<Task> tasks,
+  DateTime now, {
+  bool eveningOnly = false,
+}) {
+  final end = eveningOnly
+      ? evening(now)
+      : DateTime(now.year, now.month, now.day + 1);
+  return tasks.where((t) => t.open && t.due.isBefore(end)).toList()
+    ..sort((a, b) => a.due.compareTo(b.due));
+}
+
+// Reserve slot 99 per enquiry for the next evening check.
+List<Alert> schedule(List<Task> tasks, DateTime now) {
+  final alerts = plan(tasks, now);
+  for (final t in tasks.where((t) => t.open)) {
+    final check = evening(t.due.isAfter(now) ? t.due : now);
+    if (!check.isAfter(now) || !t.due.isBefore(check)) continue;
+    if (!t.repeat && t.due.isBefore(DateTime(now.year, now.month, now.day))) {
+      continue;
+    }
+    if (alerts.any(
+      (a) => a.task.id == t.id && a.time.isAtSameMomentAs(check),
+    )) {
+      continue;
+    }
+    alerts.add((task: t, time: check, id: t.id * 100 + 99));
+  }
+  alerts.sort((a, b) => a.time.compareTo(b.time));
+  return alerts.take(60).toList();
 }

@@ -108,7 +108,9 @@ void main() {
     }
 
     Future<void> tap(String s) async {
-      await tester.tap(find.text(s).first);
+      await tester.ensureVisible(find.text(s).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s).last);
       await tester.pumpAndSettle();
     }
 
@@ -116,7 +118,7 @@ void main() {
     await tap('24 hours');
 
     await tap('Save reminder');
-    await tap('Clients');
+    await tap('Leads');
     expect(find.text('Shashidhar'), findsOneWidget);
     await tap('Quotes');
     await tap('Shashidhar');

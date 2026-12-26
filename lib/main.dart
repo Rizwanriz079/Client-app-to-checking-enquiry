@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +16,7 @@ import 'tasks.dart';
 part 'editor.dart';
 part 'quotation.dart';
 part 'voice.dart';
+part 'leads.dart';
 
 const teal = Color(0xff00665f);
 String stamp(DateTime d) =>
@@ -57,12 +61,14 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
+      checkTime();
     });
     if (widget.preview == null) {
       load();
     } else {
       tasks = widget.preview!;
       ready = allowed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => showPending());
     }
   }
 
@@ -76,7 +82,19 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && ready) refresh();
+    if (state == AppLifecycleState.resumed && ready) {
+      if (widget.preview == null) refresh();
+      if (wasHidden) {
+        wasHidden = false;
+        showPending();
+      } else {
+        checkTime();
+      }
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      wasHidden = true;
+    }
   }
 
   Future<void> load() async {
@@ -89,13 +107,17 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     }
     String? payload;
     try {
-      payload = await service.start(tap);
+      if (!kIsWeb) payload = await service.start(tap);
     } catch (_) {
       issue = 'Could not start alerts. Restart to retry.';
     }
     if (!mounted) return;
     setState(() => ready = true);
-    if (payload != null) tap(payload);
+    if (payload != null) {
+      tap(payload);
+    } else {
+      showPending();
+    }
     await refresh();
   }
 
@@ -136,6 +158,10 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   }
 
   Future<void> refresh({bool ask = false, bool test = false}) {
+    if (kIsWeb) {
+      allowed = true;
+      return Future.value();
+    }
     chain = chain.then((_) async {
       try {
         allowed = await service.enabled(ask: ask);
@@ -209,6 +235,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     if (!mounted) return false;
     setState(() {
       tasks = list;
+      filter = null;
       if (!next.open) {
         tab = 1;
       } else if (tab == 0) {
@@ -220,7 +247,18 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     return true;
   }
 
-  int tab = 0;
+  int tab = 1;
+  Heat? filter;
+  bool showing = false, wasHidden = false;
+  DateTime lastCheck = DateTime.now();
+  DateTime? checkedEvening;
+  void choose(Heat? h) => setState(() => filter = h);
+  void navigate(int i) => setState(() {
+    tab = i;
+    query.clear();
+    filter = null;
+    day = DateUtils.dateOnly(DateTime.now());
+  });
   DateTime day = DateUtils.dateOnly(DateTime.now());
   final query = TextEditingController();
   @override
@@ -242,10 +280,11 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
             final s = '${t.name} ${t.site} ${t.phone} ${t.project}'
                 .toLowerCase();
             return s.contains(query.text.trim().toLowerCase()) &&
-                (tab == 1 ||
+                (tab == 1 && (filter == null || t.heat == filter) ||
                     tab == 3 && (t.open || t.area > 0) ||
                     tab == 4 && (t.job || t.stage == Activity.done));
           }).toList();
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     final dates = List.generate(
       5,
       (i) => DateTime(day.year, day.month, day.day + i - 2),
@@ -307,11 +346,12 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
                 ),
               ),
               const Spacer(),
-              IconButton.filledTonal(
-                tooltip: 'Test sound',
-                onPressed: () => refresh(ask: true, test: true),
-                icon: const Icon(Icons.volume_up_outlined),
-              ),
+              if (!kIsWeb)
+                IconButton.filledTonal(
+                  tooltip: 'Test sound',
+                  onPressed: () => refresh(ask: true, test: true),
+                  icon: const Icon(Icons.volume_up_outlined),
+                ),
             ],
           ),
           const Text(
@@ -342,167 +382,210 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       ),
     );
     return Scaffold(
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Material(
-          color: Colors.white,
-          elevation: 12,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
-          child: Row(
-            children: [
-              nav(0, 'Today', Icons.calendar_today_outlined),
-              nav(1, 'Clients', Icons.people_outline),
-              IconButton.filled(
-                tooltip: 'New enquiry',
-                style: IconButton.styleFrom(
-                  backgroundColor: teal,
-                  padding: const EdgeInsets.all(13),
+      bottomNavigationBar: wide
+          ? null
+          : SafeArea(
+              top: false,
+              child: Material(
+                color: Colors.white,
+                elevation: 12,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(25),
                 ),
-                onPressed: ready ? () => edit() : null,
-                icon: const Icon(Icons.add, size: 29),
+                child: Row(
+                  children: [
+                    nav(0, 'Today', Icons.calendar_today_outlined),
+                    nav(1, 'Leads', Icons.people_outline),
+                    IconButton.filled(
+                      tooltip: 'New enquiry',
+                      style: IconButton.styleFrom(
+                        backgroundColor: teal,
+                        padding: const EdgeInsets.all(13),
+                      ),
+                      onPressed: ready ? () => edit() : null,
+                      icon: const Icon(Icons.add, size: 29),
+                    ),
+                    nav(3, 'Quotes', Icons.description_outlined),
+                    nav(4, 'Jobs', Icons.engineering_outlined),
+                  ],
+                ),
               ),
-              nav(3, 'Quotes', Icons.description_outlined),
-              nav(4, 'Jobs', Icons.engineering_outlined),
-            ],
-          ),
-        ),
-      ),
+            ),
       body: SafeArea(
         bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(
-              key: ValueKey(tab),
-              children: [
-                if (tab == 0)
-                  Stack(
+        child: Row(
+          children: [
+            if (wide) desktopNav(),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: wide && tab != 0 ? 1080 : 620,
+                  ),
+                  child: ListView(
+                    key: ValueKey(tab),
                     children: [
-                      header,
-                      Positioned(
-                        bottom: -1,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          height: 28,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(34),
+                      if (tab == 0)
+                        Stack(
+                          children: [
+                            header,
+                            Positioned(
+                              bottom: -1,
+                              left: 0,
+                              right: 0,
+                              child: Container(
+                                height: 28,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(34),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (tab == 0) ...[
+                              Row(
+                                children: [
+                                  for (final d in dates)
+                                    Expanded(
+                                      child: TextButton(
+                                        style: TextButton.styleFrom(
+                                          backgroundColor: d == day
+                                              ? teal
+                                              : Colors.white,
+                                          foregroundColor: d == day
+                                              ? Colors.white
+                                              : Colors.black87,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              18,
+                                            ),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                        onPressed: () =>
+                                            setState(() => day = d),
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              week[d.weekday - 1].substring(
+                                                0,
+                                                3,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${d.day}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 21,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 22),
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text('Follow-ups', style: heading),
+                                  ),
+                                  if (count > 0)
+                                    Text(
+                                      '$count overdue',
+                                      style: const TextStyle(
+                                        color: Colors.red,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ] else ...[
+                              const SizedBox(height: 18),
+                              Text(
+                                '${['', 'Leads', '', 'Quotes', 'Jobs'][tab]} · ${items.length}',
+                                style: heading,
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: query,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  hintText: 'Search name, phone or location',
+                                  prefixIcon: const Icon(Icons.search),
+                                  suffixIcon: Mic(
+                                    onText: (v) =>
+                                        setState(() => query.text = v),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (tab == 1) filters(),
+                            if (!ready && issue.isEmpty)
+                              const LinearProgressIndicator(),
+                            if (issue.isNotEmpty || ready && !allowed)
+                              ListTile(
+                                title: Text(
+                                  issue.isEmpty ? 'Enable reminders' : issue,
+                                ),
+                                onTap: () => refresh(ask: true),
+                                trailing: const Icon(
+                                  Icons.notifications_outlined,
+                                ),
+                              ),
+                            if (items.isEmpty && ready)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 32,
+                                ),
+                                child: Text(
+                                  tab == 0
+                                      ? 'No follow-ups due. Tap + to add an enquiry.'
+                                      : tab == 3
+                                      ? 'Tap + to add an enquiry, then select a client here.'
+                                      : tab == 4
+                                      ? 'Confirmed and completed work appears here.'
+                                      : 'No clients found.',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            if (wide && tab != 0)
+                              LayoutBuilder(
+                                builder: (_, box) => Wrap(
+                                  spacing: 14,
+                                  children: [
+                                    for (final t in items)
+                                      SizedBox(
+                                        width: box.maxWidth >= 760
+                                            ? (box.maxWidth - 14) / 2
+                                            : box.maxWidth,
+                                        child: clientCard(t, now),
+                                      ),
+                                  ],
+                                ),
+                              )
+                            else
+                              for (final t in items) clientCard(t, now),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (tab == 0) ...[
-                        Row(
-                          children: [
-                            for (final d in dates)
-                              Expanded(
-                                child: TextButton(
-                                  style: TextButton.styleFrom(
-                                    backgroundColor: d == day
-                                        ? teal
-                                        : Colors.white,
-                                    foregroundColor: d == day
-                                        ? Colors.white
-                                        : Colors.black87,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(18),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                  ),
-                                  onPressed: () => setState(() => day = d),
-                                  child: Column(
-                                    children: [
-                                      Text(week[d.weekday - 1].substring(0, 3)),
-                                      Text(
-                                        '${d.day}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 21,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text('Follow-ups', style: heading),
-                            ),
-                            if (count > 0)
-                              Text(
-                                '$count overdue',
-                                style: const TextStyle(
-                                  color: Colors.red,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ] else ...[
-                        const SizedBox(height: 18),
-                        Text(
-                          '${['', 'Clients', '', 'Quotes', 'Jobs'][tab]} · ${items.length}',
-                          style: heading,
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: query,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            hintText: 'Search name, phone or location',
-                            prefixIcon: const Icon(Icons.search),
-                            suffixIcon: Mic(
-                              onText: (v) => setState(() => query.text = v),
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (!ready && issue.isEmpty)
-                        const LinearProgressIndicator(),
-                      if (issue.isNotEmpty || ready && !allowed)
-                        ListTile(
-                          title: Text(
-                            issue.isEmpty ? 'Enable reminders' : issue,
-                          ),
-                          onTap: () => refresh(ask: true),
-                          trailing: const Icon(Icons.notifications_outlined),
-                        ),
-                      if (items.isEmpty && ready)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 32),
-                          child: Text(
-                            tab == 0
-                                ? 'No follow-ups due. Tap + to add an enquiry.'
-                                : tab == 3
-                                ? 'Tap + to add an enquiry, then select a client here.'
-                                : tab == 4
-                                ? 'Confirmed and completed work appears here.'
-                                : 'No clients found.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      for (final t in items) clientCard(t, now),
-                    ],
-                  ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -546,7 +629,25 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
             t.name,
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
           ),
-          subtitle: Text(subtitle),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(subtitle),
+              if (tab == 1)
+                Text(
+                  t.heat?.label ?? 'Unrated',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: switch (t.heat) {
+                      Heat.hot => const Color(0xffb73022),
+                      Heat.warm => const Color(0xff885000),
+                      Heat.cold => const Color(0xff20619c),
+                      null => Colors.blueGrey,
+                    },
+                  ),
+                ),
+            ],
+          ),
           trailing: IconButton.filled(
             onPressed: () =>
                 tab == 3 ? edit(t) : contact(context, t, map: visit),

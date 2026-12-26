@@ -14,6 +14,7 @@ class _EditorState extends State<Editor> {
   late final name = TextEditingController(text: t?.name),
       site = TextEditingController(text: t?.site);
   final note = TextEditingController();
+  late Heat? heat = t?.heat;
   late Activity stage = t?.stage ?? Activity.enquiry;
   late DateTime? custom = t?.due;
   int? hours;
@@ -62,7 +63,10 @@ class _EditorState extends State<Editor> {
       setState(() => error = 'Enter a client name');
       return;
     }
-    if (stage.hours > 0 && custom != null && !custom!.isAfter(now)) {
+    if (stage.hours > 0 &&
+        custom != null &&
+        !custom!.isAfter(now) &&
+        custom != t?.due) {
       setState(() => error = 'Choose a future reminder or mark done');
       return;
     }
@@ -78,6 +82,7 @@ class _EditorState extends State<Editor> {
       now,
       daily,
       t?.history ?? [],
+      heat: heat,
       phone: phone.text.trim(),
       project: project.text.trim(),
       area: value(area),
@@ -173,6 +178,19 @@ class _EditorState extends State<Editor> {
               ),
               children: [fields],
             ),
+          const SizedBox(height: 15),
+          const Text('Lead category'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final h in Heat.values)
+                ChoiceChip(
+                  label: Text(h.label),
+                  selected: heat == h,
+                  onSelected: (v) => setState(() => heat = v ? h : null),
+                ),
+            ],
+          ),
           const SizedBox(height: 15),
           DropdownButtonFormField<Activity>(
             isExpanded: true,
@@ -293,6 +311,23 @@ class _EditorState extends State<Editor> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ),
+          if (t != null && t!.open && stage.hours > 0)
+            OutlinedButton(
+              onPressed: () {
+                if (custom == null ||
+                    custom == t?.due ||
+                    !custom!.isAfter(DateTime.now())) {
+                  custom = null;
+                  hours ??= 24;
+                }
+                note.text = [
+                  'Followed up',
+                  if (note.text.trim().isNotEmpty) note.text.trim(),
+                ].join(' · ');
+                save();
+              },
+              child: const Text('Followed up · schedule next'),
+            ),
           if (t != null && t!.open)
             TextButton(
               onPressed: () {

@@ -106,6 +106,7 @@ class _QuotationState extends State<Quotation> {
     current.repeat,
     current.history,
     phone: phone.text.trim(),
+    heat: current.heat,
     project: current.project,
     area: number(area),
     rate: number(sheets),

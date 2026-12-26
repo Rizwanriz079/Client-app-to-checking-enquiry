@@ -105,7 +105,7 @@ class Reminders {
     notificationDetails: details(),
   );
   Future<void> sync(List<Task> tasks) async {
-    final alerts = plan(tasks, DateTime.now());
+    final alerts = schedule(tasks, DateTime.now());
     final wanted = {
       for (final a in alerts)
         a.id:
@@ -125,7 +125,9 @@ class Reminders {
       await plugin.zonedSchedule(
         id: a.id,
         title: '${a.task.stage.action} · ${a.task.name}',
-        body: '${a.task.site} · Tap to update or snooze',
+        body: a.id % 100 == 99
+            ? 'Still pending · ${a.task.site} · Update follow-up'
+            : '${a.task.site} · Tap to update or snooze',
         scheduledDate: tz.TZDateTime.from(a.time, tz.UTC),
         notificationDetails: details(true),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
