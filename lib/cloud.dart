@@ -1,8 +1,44 @@
 part of 'main.dart';
 
+// The confirmation link verifies the email. Users then retry with their password.
+// Never persist the password or an access token in preferences.
+class VerificationStore extends sb.GotrueAsyncStorage {
+  final _data = <String, String>{};
+  @override
+  Future<String?> getItem({required String key}) async => _data[key];
+  @override
+  Future<void> setItem({required String key, required String value}) async {
+    _data[key] = value;
+  }
+
+  @override
+  Future<void> removeItem({required String key}) async {
+    _data.remove(key);
+  }
+}
+
 class CloudTeam extends Team {
+  String get templateKey => "ridge_roles_${state['cid']}";
+  // Personal presets only. Authorization always comes from the employee row.
+  @override
+  Data get templates => admin
+      ? Data.from(db.auth.currentUser?.userMetadata?[templateKey] ?? {})
+      : {};
+  @override
+  Future<void> saveTemplates(Data value) async {
+    if (!admin) throw Exception('Super Admin only');
+    await db.auth.updateUser(sb.UserAttributes(data: {templateKey: value}));
+  }
+
   final sb.SupabaseClient db;
-  CloudTeam(super.url, String key) : db = sb.SupabaseClient(url, key);
+  CloudTeam(super.url, String key)
+    : db = sb.SupabaseClient(
+        url,
+        key,
+        authOptions: sb.AuthClientOptions(
+          pkceAsyncStorage: VerificationStore(),
+        ),
+      );
   bool get voice => state['profile']['voice'] == true && can('voice');
   bool get quality => state['profile']['quality'] == true;
   bool get billing => state['profile']['payments'] == true && can('finance');
@@ -15,7 +51,10 @@ class CloudTeam extends Team {
       await stop();
       return {};
     }
-    final data = {...?body}
+    final data = (path == 'invite' || path == 'permissions')
+        ? encodeStaff(body ?? {})
+        : {...?body};
+    data
       ..remove('password')
       ..remove('key')
       ..remove('url');
@@ -31,6 +70,7 @@ class CloudTeam extends Team {
   Future<void> authenticate(String mode, Data data) async {
     final email = (data['login'] as String).trim(),
         password = data['password'] as String;
+    if (!validEmail(email)) throw Exception('Enter a valid login email.');
     if (mode != 'login' && password.length < 12) {
       throw Exception('Use at least 12 password characters');
     }
@@ -44,6 +84,9 @@ class CloudTeam extends Team {
       try {
         await db.auth.signInWithPassword(email: email, password: password);
       } on sb.AuthException catch (e) {
+        if (e.code == 'email_not_confirmed') {
+          throw Exception('Verify your email, then return and try again.');
+        }
         if (e.code != 'invalid_credentials') {
           rethrow;
         }
@@ -133,92 +176,22 @@ class Setup extends StatefulWidget {
 }
 
 class _SetupState extends State<Setup> {
+  late final Future<bool> known = SharedPreferencesAsync()
+      .getString('ridgeCloud')
+      .then((v) => v != null)
+      .catchError((_) => false);
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      String first = 'register';
-      try {
-        final store = SharedPreferencesAsync();
-        if (await store.getString('ridgeCloud') != null) {
-          first = 'login';
-        } else if ((await store.getString('tasks') ?? '[]') != '[]') {
-          return;
-        }
-      } catch (_) {
-        /* Startup also works without preferences. */
-      }
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => Accounts(start: first)),
-        );
-      }
-    });
-  }
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: known,
+    builder: (c, r) => r.connectionState == ConnectionState.done
+        ? Accounts(start: r.data == true ? 'login' : 'register')
+        : const Scaffold(body: Center(child: CircularProgressIndicator())),
+  );
+}
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 510),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: Image.asset(
-                  'assets/kerala.png',
-                  height: 155,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(height: 26),
-              const Text(
-                'Ridge',
-                style: TextStyle(fontSize: 33, fontWeight: FontWeight.bold),
-              ),
-              const Text('Roofing CRM · Company workspace'),
-              const SizedBox(height: 24),
-              for (final opt in [
-                ('register', 'Register company'),
-                ('login', 'Sign in'),
-                ('join', 'Activate employee account'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: FilledButton.tonal(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => Accounts(start: opt.$1),
-                      ),
-                    ),
-                    child: Text(opt.$2),
-                  ),
-                ),
-              TextButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => Agenda(preview: sampleLeads(), demo: true),
-                  ),
-                ),
-                child: const Text('Try demo data'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const Agenda()),
-                ),
-                child: const Text('Local records · this device only'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
+void returnToLogin(BuildContext c) {
+  Navigator.of(c).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const Accounts()),
+    (_) => false,
   );
 }

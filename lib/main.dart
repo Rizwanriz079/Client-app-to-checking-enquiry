@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'alerts.dart';
 import 'tasks.dart';
 part 'team.dart';
+part 'team_setup.dart';
 part 'cloud.dart';
 part 'operations.dart';
 part 'editor.dart';
@@ -84,7 +85,22 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     byReminder = due;
     filter = null;
   });
+  String get teamRuleKey =>
+      "rules-${widget.team?.state['cid']}-${widget.team?.state['uid']}";
+  Future<void> restoreRules() async {
+    try {
+      final raw = await store.getString(teamRuleKey);
+      if (mounted && raw != null) {
+        setState(() => rules = Rules(jsonDecode(raw)));
+      }
+    } catch (_) {}
+    if (mounted) await showPending();
+  }
+
   Future<void> applyRules(Rules value) async {
+    if (widget.team != null) {
+      await store.setString(teamRuleKey, jsonEncode(value.values));
+    }
     if (widget.preview == null) {
       await store.setString('reminderRules', jsonEncode(value.values));
     }
@@ -178,7 +194,9 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     } else {
       tasks = widget.preview!;
       ready = allowed = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => showPending());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => widget.team != null ? restoreRules() : showPending(),
+      );
     }
   }
 
@@ -486,11 +504,10 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
               dense: true,
               leading: BackButton(
                 onPressed: () async {
-                  final nav = Navigator.of(context);
                   try {
                     await widget.team?.call('logout');
                   } catch (_) {}
-                  if (mounted) nav.pop();
+                  if (context.mounted) returnToLogin(context);
                 },
               ),
               subtitle: cloud == null ? null : Text(syncStatus),
@@ -502,7 +519,13 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
                       child: const Text('Dashboard'),
                     ),
             ),
-            Expanded(child: body),
+            Expanded(
+              child: widget.team?.can("view") == false
+                  ? const Center(
+                      child: Text("Contact your Super Admin for access."),
+                    )
+                  : body,
+            ),
           ],
         ),
       ),

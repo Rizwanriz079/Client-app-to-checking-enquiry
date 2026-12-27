@@ -38,14 +38,11 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
     await tester.pumpWidget(const RidgeApp());
     await tester.pumpAndSettle();
-    expect(find.text('Activate employee account'), findsOneWidget);
+    expect(find.text('Activate employee account'), findsNothing);
+    expect(find.text('Sign in'), findsNothing);
+    expect(find.text('Super Admin name'), findsNothing);
     expect(find.text('Company name'), findsOneWidget);
     expect(find.text('Register company'), findsOneWidget);
-    await tester.tap(find.text('Sign in').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Team sign in'), findsOneWidget);
-    await tester.tap(find.text('Activate employee account').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Activate employee'), findsOneWidget);
+    expect(find.text('Try demo data'), findsNothing);
   });
 }

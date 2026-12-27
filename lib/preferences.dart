@@ -82,37 +82,14 @@ extension _Preferences on _AgendaState {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                       children: [
-                        if (widget.preview == null) ...[
-                          ListTile(
-                            leading: const Icon(Icons.business),
-                            title: const Text('Team sign in'),
-                            subtitle: const Text(
-                              'Register company · Super Admin',
-                            ),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              accounts();
-                            },
-                          ),
-                          ListTile(
-                            leading: const Icon(Icons.science_outlined),
-                            title: const Text('Try demo data'),
-                            subtitle: const Text(
-                              'Two quotation examples · temporary',
-                            ),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => Agenda(
-                                    preview: sampleLeads(),
-                                    demo: true,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
+                        if (widget.team?.admin == true)
+                          AdminTools(widget.team!, () {
+                            if (mounted) {
+                              tasks = widget.team!.leads;
+                              redraw();
+                            }
+                            if (ctx.mounted) update(() {});
+                          }),
                         Material(
                           borderRadius: BorderRadius.circular(16),
                           color: Colors.white,
@@ -163,7 +140,9 @@ extension _Preferences on _AgendaState {
                           ),
                         ),
                         const SizedBox(height: 22),
-                        Text('Follow-up defaults', style: heading),
+                        Text('Expected work start', style: heading),
+                        const LeadWindows(),
+                        Text('Follow-up reminders', style: heading),
                         const SizedBox(height: 6),
                         Text(
                           'Used for new enquiries and activity changes. Dates you set yourself stay unchanged.',
@@ -176,7 +155,7 @@ extension _Preferences on _AgendaState {
                           child: Column(
                             children: [
                               for (final h in Heat.values)
-                                choice(h.name, '${h.label} lead', [
+                                choice(h.name, '${h.label} callback', [
                                   15,
                                   30,
                                   60,
@@ -235,7 +214,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ridge Preview 1.2.0 · On this device',
+                            'Ridge 1.7.0',
                             style: type(12, color: muted),
                           ),
                         ),

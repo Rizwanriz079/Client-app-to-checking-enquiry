@@ -220,18 +220,19 @@ extension _Workspace on _AgendaState {
       child: Row(
         children: [
           for (final d in pages.take(2)) action(d.$1, d.$2, d.$3),
-          IconButton.filled(
-            tooltip: 'New enquiry',
-            style: IconButton.styleFrom(
-              backgroundColor: look.main,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+          if (widget.team?.can('create') ?? true)
+            IconButton.filled(
+              tooltip: 'New enquiry',
+              style: IconButton.styleFrom(
+                backgroundColor: look.main,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                fixedSize: const Size(50, 50),
               ),
-              fixedSize: const Size(50, 50),
+              onPressed: ready ? () => edit() : null,
+              icon: const Icon(Icons.add, size: 26),
             ),
-            onPressed: ready ? () => edit() : null,
-            icon: const Icon(Icons.add, size: 26),
-          ),
           for (final d in pages.skip(2)) action(d.$1, d.$2, d.$3),
         ],
       ),
@@ -321,7 +322,7 @@ extension _Workspace on _AgendaState {
             child: const Icon(Icons.notifications_none_rounded, size: 25),
           ),
         ),
-        if (wide) ...[
+        if (wide && (widget.team?.can('create') ?? true)) ...[
           const SizedBox(width: 18),
           FilledButton.icon(
             onPressed: ready ? () => edit() : null,
@@ -599,6 +600,9 @@ extension _Workspace on _AgendaState {
   }
 
   Widget control(Task t) {
+    if (tab == 3 && widget.team?.can('edit') == false) {
+      return const SizedBox.shrink();
+    }
     final visit = t.stage == Activity.visit;
     return IconButton(
       tooltip: tab == 3
@@ -832,7 +836,7 @@ extension _Workspace on _AgendaState {
                                         'Confirmed and completed work appears here.',
                                         style: type(14, color: muted),
                                       )
-                                    else
+                                    else if (widget.team?.can('create') ?? true)
                                       FilledButton.icon(
                                         onPressed: () => edit(),
                                         icon: const Icon(Icons.add),

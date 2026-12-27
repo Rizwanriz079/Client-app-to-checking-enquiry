@@ -4,6 +4,27 @@ enum Heat {
   cold('Cold');
 
   const Heat(this.label);
+  String get window => switch (this) {
+    Heat.hot => 'Within 1 month',
+    Heat.warm => 'After 1 month, up to 2 months',
+    Heat.cold => 'After 2 months',
+  };
+  static Heat forStart(DateTime from, DateTime expected) {
+    DateTime limit(int n) {
+      final last = DateTime(from.year, from.month + n + 1, 0).day;
+      return DateTime(
+        from.year,
+        from.month + n,
+        from.day > last ? last : from.day,
+      );
+    }
+
+    final day = DateTime(expected.year, expected.month, expected.day);
+    if (!day.isAfter(limit(1))) return Heat.hot;
+    if (!day.isAfter(limit(2))) return Heat.warm;
+    return Heat.cold;
+  }
+
   final String label;
 }
 

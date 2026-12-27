@@ -7,6 +7,11 @@ class Team {
   String token = '';
   Data state = {};
   Team(this.url);
+  Data get templates => state['templates'] ?? {};
+  Future<void> saveTemplates(Data value) async {
+    state['templates'] = value;
+  }
+
   bool can(String right) => state['rights'].contains(right);
   bool get admin => state['role'] == 'Super Admin';
   String get brand => state['profile']['company'];
@@ -119,15 +124,63 @@ class Accounts extends StatefulWidget {
 class _AccountsState extends State<Accounts> {
   Team? get team => widget.session;
   final fields = <String, TextEditingController>{};
-  late String mode = team == null ? widget.start : 'dashboard';
-  String error = '', role = 'Sales';
+  late String mode = team == null
+      ? widget.start
+      : team!.admin && ['company', 'employees', 'access'].contains(widget.start)
+      ? widget.start
+      : 'dashboard';
+  bool showPassword = false;
+  String person = '';
+  String get directory => widget.start == 'access' ? 'access' : 'employees';
+  String error = '', role = '';
   bool busy = false, active = true;
   int? id;
-  bool openCatalogue = true;
+  bool ownerStep = false;
+  void previous() {
+    if (busy) return;
+    if (mode == 'register' && ownerStep) {
+      setState(() {
+        ownerStep = false;
+        error = '';
+      });
+    } else if (mode == 'permissions') {
+      select(directory);
+    } else if (team == null && mode != widget.start) {
+      select(widget.start);
+    } else if (mode == 'dashboard' || mode == 'login' || mode == widget.start) {
+      Navigator.pop(context);
+    } else {
+      select(team == null ? 'login' : 'dashboard');
+    }
+  }
+
+  void nextCompany() {
+    final missing = [
+      'company',
+      'address',
+      'phone',
+      'email',
+    ].any((k) => fields[k]?.text.trim().isEmpty ?? true);
+    if (missing || !validEmail(fields['email']?.text ?? '')) {
+      setState(
+        () => error = 'Enter the company name, address, phone and a valid business email.',
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      error = '';
+      ownerStep = true;
+    });
+  }
+
   bool quality = true, payments = false, voice = true;
   @override
   void initState() {
     super.initState();
+    if (mode == 'company' && team?.admin == true) {
+      select('company', team!.state['profile']);
+    }
     if (team == null) {
       fields['url'] = TextEditingController(
         text: const String.fromEnvironment(
@@ -160,17 +213,55 @@ class _AccountsState extends State<Accounts> {
     super.dispose();
   }
 
+  List<Widget> assignmentFields(Team t) {
+    final groups = loadGroups(t);
+    final ctrl = fields.putIfAbsent(
+      'department',
+      () => TextEditingController(),
+    );
+    final opts = groups[ctrl.text] ?? {};
+    return [
+      rolePicker(
+        'Department',
+        ctrl.text,
+        groups.keys.where((k) => groups[k]!.isNotEmpty),
+        (d) => setState(() {
+          ctrl.text = d;
+          role = '';
+          rights.clear();
+        }),
+      ),
+      rolePicker(
+        'Role',
+        role,
+        opts.keys,
+        (v) => setState(() {
+          role = v;
+          rights = opts[v]!.toSet();
+        }),
+      ),
+      if (opts.containsKey(role))
+        TextButton(
+          onPressed: () => setState(() => rights = opts[role]!.toSet()),
+          child: const Text('Use saved role permissions'),
+        ),
+    ];
+  }
+
   void redrawTeam() => setState(() {});
   void select(String m, [Data? data]) {
     setState(() {
       mode = m;
+      ownerStep = false;
       error = '';
       id = data?['id'];
-      role = data?['role'] ?? 'Sales';
+      person = data?['name'] ?? '';
+      showPassword = false;
+      role = data == null ? '' : staffTitle(data);
       active = data?['active'] != 0;
       rights = data?['rights'] == null
           ? {'view', 'create', 'edit'}
-          : Set<String>.from(jsonDecode(data!['rights']));
+          : readRights(data!).where(grants.containsKey).toSet();
       for (final k in fields.keys) {
         if (k != 'url' && k != 'key') {
           fields[k]!.text = data?[k]?.toString() ?? '';
@@ -212,9 +303,27 @@ class _AccountsState extends State<Accounts> {
         ),
       ),
       autocorrect: false,
-      obscureText: k == 'password',
+      obscureText: k == 'password' && !showPassword,
       decoration: InputDecoration(
         labelText: label,
+        prefixIcon: Icon(switch (k) {
+          'password' => Icons.lock_outline,
+          'email' || 'login' => Icons.mail_outline,
+          'phone' => Icons.phone_outlined,
+          'name' => Icons.person_outline,
+          _ => Icons.business_outlined,
+        }),
+        suffixIcon: k != 'password'
+            ? null
+            : IconButton(
+                tooltip: showPassword ? 'Hide password' : 'Show password',
+                onPressed: () => setState(() => showPassword = !showPassword),
+                icon: Icon(
+                  showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
         border: const OutlineInputBorder(),
       ),
     ),
@@ -258,9 +367,17 @@ class _AccountsState extends State<Accounts> {
           'Use the Supabase project URL and publishable key. Never enter a secret.',
         );
       }
+      final code = fields['code']?.text.trim().toLowerCase();
+      if (mode == 'join' && (code == null || code.length != 36)) {
+        throw Exception('Enter the company code from your Super Admin.');
+      }
       final t = CloudTeam(url, key);
       try {
         await t.authenticate(mode, d);
+        if (mode == 'join' && t.state['cid'] != code) {
+          await t.stop();
+          throw Exception('Check your company code.');
+        }
       } catch (_) {
         await t.db.dispose();
         rethrow;
@@ -273,15 +390,23 @@ class _AccountsState extends State<Accounts> {
         );
       } catch (_) {}
       if (!mounted) return;
-      final onboarding = mode == 'register' && openCatalogue;
+      if (mode == 'register') {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => TeamSetup(team: t, firstRun: true)),
+        );
+        return;
+      }
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              Agenda(preview: t.leads, team: t, onboarding: onboarding),
+          builder: (_) => Agenda(preview: t.leads, team: t),
         ),
       );
     } else {
+      if (mode == 'permissions' && role.isEmpty) {
+        throw Exception('Select a role');
+      }
       await team!.call(mode, {
         ...d,
         'id': id,
@@ -290,7 +415,15 @@ class _AccountsState extends State<Accounts> {
         'rights': rights.toList(),
       });
       await team!.load();
-      if (mounted) select('dashboard');
+      if (mounted) {
+        if (mode == 'permissions') {
+          select(directory);
+        } else if (widget.start == 'company') {
+          Navigator.pop(context);
+        } else {
+          select('dashboard');
+        }
+      }
     }
   }
 
@@ -299,349 +432,394 @@ class _AccountsState extends State<Accounts> {
     final t = team;
     final title = {
       'login': 'Team sign in',
-      'register': 'Register company',
-      'join': 'Activate employee',
+      'register': ownerStep ? 'Super Admin' : 'Register company',
+      'employees': 'Employees',
+      'access': 'Access control',
+      'join': 'Company access',
       'dashboard': 'My dashboard',
       'company': 'Company settings',
       'invite': 'Add employee',
       'permissions': 'Access control',
     }[mode]!;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        actions: [
-          if (t == null && !kIsWeb)
-            IconButton(
-              tooltip: 'App icon',
-              onPressed: () => chooseLauncher(context),
-              icon: const Icon(Icons.apps),
-            ),
-        ],
-        leading: BackButton(
-          onPressed: () =>
-              mode == 'dashboard' || mode == 'login' || mode == widget.start
-              ? Navigator.pop(context)
-              : select(t == null ? 'login' : 'dashboard'),
+    final registering = mode == 'register';
+    return PopScope(
+      canPop:
+          mode != "permissions" &&
+          !(team == null && mode != widget.start) &&
+          !busy &&
+          !(registering && ownerStep),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !busy) previous();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(title),
+          actions: [
+            if (t == null && !kIsWeb)
+              IconButton(
+                tooltip: 'App icon',
+                onPressed: () => chooseLauncher(context),
+                icon: const Icon(Icons.apps),
+              ),
+          ],
+          automaticallyImplyLeading: false,
+          leading: t == null && !ownerStep && mode == widget.start
+              ? null
+              : BackButton(onPressed: previous),
         ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 580),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (t != null && mode == 'dashboard') ...[
-                  Text(t.brand, style: heading),
-                  Text("${t.state['name']} · ${t.state['role']}"),
-                  const SizedBox(height: 16),
-                  if (t is CloudTeam) operations(t),
-                  for (final a in Activity.values)
-                    if (t.leads.any((v) => v.stage == a))
-                      ListTile(
-                        title: Text(a.label),
-                        trailing: Text(
-                          '${t.leads.where((v) => v.stage == a).length}',
-                        ),
-                      ),
-                  OutlinedButton(
-                    onPressed: () => run(() async {
-                      await t.load();
-                      if (context.mounted) Navigator.pop(context);
-                    }),
-                    child: const Text('Refresh records'),
-                  ),
-                  if (t.admin) ...[
-                    FilledButton(
-                      onPressed: () => select('company', t.state['profile']),
-                      child: const Text('Company settings'),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580),
+              child: ListView(
+                key: ValueKey('$mode-$ownerStep'),
+                padding: const EdgeInsets.all(20),
+                children: [
+                  if (t != null &&
+                      t.admin &&
+                      ['employees', 'access'].contains(mode)) ...[
+                    FilledButton.icon(
+                      icon: const Icon(Icons.person_add_alt),
+                      label: const Text('Add employee'),
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => TeamSetup(team: t)),
+                        );
+                        if (mounted) redrawTeam();
+                      },
                     ),
-                    OutlinedButton(
-                      onPressed: () => select('invite'),
-                      child: const Text('Add employee'),
-                    ),
-                    const Text('Users & permissions', style: heading),
                     for (final u in t.state['users'])
                       ListTile(
                         title: Text(u['name']),
                         subtitle: Text(
-                          "${u['email']}\n${u['role']} · ${u['department']} · ${u['active'] != 1
-                              ? 'Disabled'
-                              : u['joined'] == false
-                              ? 'Invited'
-                              : 'Active'}",
+                          [
+                            staffTitle(u),
+                            u['department'],
+                            u['email'],
+                            if (u['active'] == 0) 'Disabled',
+                          ].whereType<String>().join(' · '),
+                        ),
+                        trailing: Icon(
+                          u['role'] == 'Super Admin'
+                              ? Icons.lock_outline
+                              : Icons.chevron_right,
                         ),
                         onTap: u['role'] == 'Super Admin'
                             ? null
                             : () => select('permissions', u),
                       ),
-                  ],
-                  if (t.can('export'))
-                    TextButton(
-                      onPressed: () => run(() async {
-                        final data = await t.call('export');
-                        await Clipboard.setData(
-                          ClipboardData(text: jsonEncode(data)),
-                        );
-                        if (mounted) {
-                          setState(
-                            () => error = 'Records copied as JSON. Clear the clipboard after use.',
-                          );
-                        }
-                      }),
-                      child: const Text('Copy JSON export'),
-                    ),
-                  if (t.can('import') && t.can('create')) ...[
-                    field('batch', 'Import Ridge JSON · new IDs only'),
+                  ] else if (t != null && mode == 'dashboard') ...[
+                    Text(t.brand, style: heading),
+                    Text("${t.state['name']} · ${staffTitle(t.state)}"),
+                    const SizedBox(height: 16),
+                    if (t.admin) AdminTools(t, redrawTeam),
+                    if (t is CloudTeam) operations(t),
+                    for (final a in Activity.values)
+                      if (t.leads.any((v) => v.stage == a))
+                        ListTile(
+                          title: Text(a.label),
+                          trailing: Text(
+                            '${t.leads.where((v) => v.stage == a).length}',
+                          ),
+                        ),
                     OutlinedButton(
                       onPressed: () => run(() async {
-                        final rows =
-                            jsonDecode(fields['batch']!.text)['tasks'] as List;
-                        await t.call('import', {
-                          'tasks': [
-                            for (final r in rows) Task.read(r).toJson(),
-                          ],
-                        });
                         await t.load();
-                        fields['batch']!.clear();
+                        if (context.mounted) Navigator.pop(context);
                       }),
-                      child: const Text('Import new records'),
+                      child: const Text('Refresh records'),
                     ),
-                  ],
-                  if (t.can('delete'))
-                    ExpansionTile(
-                      title: const Text('Delete records'),
-                      children: [
-                        for (final r in t.state['tasks'])
-                          ListTile(
-                            title: Text(r['name']),
-                            trailing: const Icon(Icons.delete_outline),
-                            onTap: () => run(() async {
-                              if (await showDialog<bool>(
-                                    context: context,
-                                    builder: (c) => AlertDialog(
-                                      title: Text("Delete ${r['name']}?"),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(c, false),
-                                          child: const Text('Cancel'),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(c, true),
-                                          child: const Text(
-                                            'Delete permanently',
+                    if (t.can('export'))
+                      TextButton(
+                        onPressed: () => run(() async {
+                          final data = await t.call('export');
+                          await Clipboard.setData(
+                            ClipboardData(text: jsonEncode(data)),
+                          );
+                          if (mounted) {
+                            setState(
+                              () => error = 'Records copied as JSON. Clear the clipboard after use.',
+                            );
+                          }
+                        }),
+                        child: const Text('Copy JSON export'),
+                      ),
+                    if (t.can('import') && t.can('create')) ...[
+                      field('batch', 'Import Ridge JSON · new IDs only'),
+                      OutlinedButton(
+                        onPressed: () => run(() async {
+                          final rows =
+                              jsonDecode(fields['batch']!.text)['tasks']
+                                  as List;
+                          await t.call('import', {
+                            'tasks': [
+                              for (final r in rows) Task.read(r).toJson(),
+                            ],
+                          });
+                          await t.load();
+                          fields['batch']!.clear();
+                        }),
+                        child: const Text('Import new records'),
+                      ),
+                    ],
+                    if (t.can('delete'))
+                      ExpansionTile(
+                        title: const Text('Delete records'),
+                        children: [
+                          for (final r in t.state['tasks'])
+                            ListTile(
+                              title: Text(r['name']),
+                              trailing: const Icon(Icons.delete_outline),
+                              onTap: () => run(() async {
+                                if (await showDialog<bool>(
+                                      context: context,
+                                      builder: (c) => AlertDialog(
+                                        title: Text("Delete ${r['name']}?"),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(c, false),
+                                            child: const Text('Cancel'),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ) ==
-                                  true) {
-                                await t.call('delete', {
-                                  'id': r['id'],
-                                  '_rev': r['_rev'],
-                                });
-                                await t.load();
-                              }
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(c, true),
+                                            child: const Text(
+                                              'Delete permanently',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ) ==
+                                    true) {
+                                  await t.call('delete', {
+                                    'id': r['id'],
+                                    '_rev': r['_rev'],
+                                  });
+                                  await t.load();
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                    TextButton(
+                      onPressed: () => run(() async {
+                        try {
+                          await t.call('logout');
+                        } finally {
+                          t.token = '';
+                          if (context.mounted) {
+                            returnToLogin(context);
+                          }
+                        }
+                      }),
+                      child: const Text('Sign out'),
+                    ),
+                  ] else ...[
+                    if (t == null) ...[
+                      if (registering)
+                        setupHeader(
+                          ownerStep ? 2 : 1,
+                          ownerStep
+                              ? 'Create the owner account'
+                              : 'Company details',
+                          ownerStep
+                              ? 'Use your own email to manage the company and team.'
+                              : 'Enter your business contact information.',
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(22),
+                          decoration: BoxDecoration(
+                            color: teal,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.roofing,
+                                color: Colors.white,
+                                size: 36,
+                              ),
+                              Text(
+                                mode == 'join'
+                                    ? 'Join your team'
+                                    : 'Welcome back',
+                                style: type(24, color: Colors.white),
+                              ),
+                              Text(
+                                mode == 'join'
+                                    ? 'Use your invitation email and company code.'
+                                    : 'Enter your Ridge team email and password.',
+                                style: type(15, color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (mode == 'join') ...[
+                        const SizedBox(height: 16),
+                        field('code', 'Company code'),
+                      ],
+                      const SizedBox(height: 12),
+                    ],
+
+                    if ((mode == 'company' || (registering && !ownerStep)) &&
+                        (t is! CloudTeam || t.voice))
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Dictate profile details'),
+                          ),
+                          Mic(
+                            onText: (v) => fillSpoken(v, {
+                              for (final k in [
+                                'name',
+                                'department',
+                                'company',
+                                'phone',
+                                'email',
+                              ])
+                                if (fields[k] != null) k: fields[k]!,
                             }),
                           ),
-                      ],
-                    ),
-                  TextButton(
-                    onPressed: () => run(() async {
-                      try {
-                        await t.call('logout');
-                      } finally {
-                        t.token = '';
-                        if (context.mounted) {
-                          Navigator.popUntil(context, (r) => r.isFirst);
-                        }
-                      }
-                    }),
-                    child: const Text('Sign out'),
-                  ),
-                ] else ...[
-                  if (t == null) ...[
-                    Text(
-                      'Ridge',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        color: lookOf(context).main,
+                        ],
                       ),
-                    ),
-                    if (mode == 'register')
-                      const Text('Set up your company and first Super Admin.'),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (mode != 'login')
-                          TextButton(
-                            onPressed: busy ? null : () => select('login'),
-                            child: const Text('Sign in'),
-                          ),
-                        if (mode != 'join')
-                          TextButton(
-                            onPressed: busy ? null : () => select('join'),
-                            child: const Text('Activate employee account'),
-                          ),
-                        if (mode != 'register')
-                          TextButton(
-                            onPressed: busy ? null : () => select('register'),
-                            child: const Text('Register company'),
-                          ),
-                      ],
-                    ),
-                    if (mode == 'join')
-                      const Text(
-                        'Use the email your Super Admin added. Choose your own password and verify the email.',
+                    if (mode == 'company' || (registering && !ownerStep)) ...[
+                      field('company', 'Company name'),
+                      field('address', 'Address'),
+                      field('phone', 'Phone'),
+                      field('email', 'Business email'),
+                      field('gst', 'GSTIN (optional)'),
+                    ],
+                    if (mode == 'company') ...[
+                      field('commission', 'Freelancer commission % · optional'),
+                      SwitchListTile(
+                        title: const Text('Payments'),
+                        value: payments,
+                        onChanged: (v) => setState(() => payments = v),
                       ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  if (['company', 'register', 'invite'].contains(mode) &&
-                      (t is! CloudTeam || t.voice))
-                    Row(
-                      children: [
-                        const Expanded(child: Text('Dictate profile details')),
-                        Mic(
-                          onText: (v) => fillSpoken(v, {
-                            for (final k in [
-                              'name',
-                              'department',
-                              'company',
-                              'phone',
-                              'email',
-                            ])
-                              if (fields[k] != null) k: fields[k]!,
-                          }),
-                        ),
-                      ],
-                    ),
-                  if (mode == 'company' || mode == 'register') ...[
-                    field('company', 'Company name'),
-                    field('address', 'Address'),
-                    field('phone', 'Phone'),
-                    field('email', 'Business email'),
-                    field('gst', 'GSTIN (optional)'),
-                    field('commission', 'Freelancer commission % · optional'),
-                    SwitchListTile(
-                      title: const Text('Payments'),
-                      value: payments,
-                      onChanged: (v) => setState(() => payments = v),
-                    ),
-                    SwitchListTile(
-                      title: const Text('Quality checks'),
-                      value: quality,
-                      onChanged: (v) => setState(() => quality = v),
-                    ),
-                    SwitchListTile(
-                      title: const Text('Voice input'),
-                      value: voice,
-                      onChanged: (v) => setState(() => voice = v),
-                    ),
-                    if (mode == 'register')
-                      CheckboxListTile(
-                        value: openCatalogue,
-                        onChanged: (v) => setState(() => openCatalogue = v!),
-                        title: const Text(
-                          'Open catalogue setup after registration',
-                        ),
+                      SwitchListTile(
+                        title: const Text('Quality checks'),
+                        value: quality,
+                        onChanged: (v) => setState(() => quality = v),
                       ),
-                    if (mode == 'register')
-                      const Text(
-                        'Next, open Dashboard → Catalogue to add your first roofing product.',
+                      SwitchListTile(
+                        title: const Text('Voice input'),
+                        value: voice,
+                        onChanged: (v) => setState(() => voice = v),
                       ),
-                  ],
-                  if (mode == 'invite' || mode == 'register')
-                    field(
-                      'name',
-                      mode == 'register' ? 'Super Admin name' : 'Employee name',
-                    ),
-                  if (t == null || mode == 'invite') ...[
-                    field('login', 'Login email'),
-                    if (mode != 'invite' || t is! CloudTeam)
-                      field('password', 'Password · 12+ characters')
-                    else
-                      const Text(
-                        'The employee activates this email from the start screen.',
-                      ),
-                  ],
-                  if (mode == 'invite' || mode == 'permissions') ...[
-                    field('department', 'Department'),
-                    DropdownButtonFormField<String>(
-                      initialValue: role,
-                      items: [
-                        for (final r in [
-                          'Sales',
-                          'Employee',
-                          'Manager',
-                          'Admin',
-                        ])
-                          DropdownMenuItem(value: r, child: Text(r)),
-                      ],
-                      onChanged: (v) => setState(() => role = v!),
-                    ),
-                    if (mode == 'permissions')
+                    ],
+                    if (registering && ownerStep)
+                      field('name', 'Super Admin name'),
+                    if (t == null && (!registering || ownerStep)) ...[
+                      field('login', 'Login email'),
+                      field('password', 'Password · 12+ characters'),
+                    ],
+                    if (mode == 'permissions') ...[
+                      Text(person, style: heading),
+                      ...assignmentFields(t!),
                       SwitchListTile(
                         title: const Text('Enable login'),
                         value: active,
                         onChanged: (v) => setState(() => active = v),
                       ),
-                    for (final r in [
-                      'view',
-                      'create',
-                      'edit',
-                      'delete',
-                      'import',
-                      'export',
-                      'team',
-                      if (t is CloudTeam) ...[
-                        'voice',
-                        'assign',
-                        'catalogue',
-                        'finance',
-                      ],
-                    ])
-                      CheckboxListTile(
-                        title: Text(
-                          r == 'team'
-                              ? 'All company leads (otherwise own only)'
-                              : r.toUpperCase(),
-                        ),
-                        value: rights.contains(r),
-                        onChanged: (v) => setState(() {
-                          if (v == true) {
-                            rights.addAll(['view', r]);
-                          } else if (r == 'view') {
-                            rights.clear();
-                          } else {
-                            rights.remove(r);
-                          }
-                        }),
+                      PermissionList(rights, redrawTeam),
+                    ],
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : registering && !ownerStep
+                          ? nextCompany
+                          : () => run(submit),
+                      child: Text(
+                        mode == 'login'
+                            ? 'Sign in'
+                            : mode == 'register'
+                            ? (ownerStep ? 'Create Super Admin' : 'Next')
+                            : mode == 'join'
+                            ? 'Activate employee account'
+                            : 'Save',
                       ),
-                  ],
-                  FilledButton(
-                    onPressed: busy ? null : () => run(submit),
-                    child: Text(
-                      mode == 'login'
-                          ? 'Sign in'
-                          : mode == 'register'
-                          ? 'Create company & Super Admin'
-                          : mode == 'join'
-                          ? 'Activate employee account'
-                          : 'Save',
                     ),
-                  ),
+                  ],
+                  if (t == null && !ownerStep && mode != 'join')
+                    TextButton(
+                      onPressed: busy ? null : () => select('join'),
+                      child: Text(
+                        registering
+                            ? 'I have a company code'
+                            : 'Activate employee account',
+                      ),
+                    ),
+                  if (busy) const LinearProgressIndicator(),
+                  if (error.isNotEmpty)
+                    Text(error, style: const TextStyle(color: Colors.red)),
                 ],
-                if (busy) const LinearProgressIndicator(),
-                if (error.isNotEmpty)
-                  Text(error, style: const TextStyle(color: Colors.red)),
-              ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class AdminTools extends StatelessWidget {
+  final Team team;
+  final VoidCallback refresh;
+  const AdminTools(this.team, this.refresh, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    if (!team.admin) return const SizedBox.shrink();
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      child: Column(
+        children: [
+          const ListTile(
+            title: Text(
+              'Super Admin',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          for (final (target, label, icon) in [
+            ('access', 'Access control', Icons.admin_panel_settings_outlined),
+            ('employees', 'Employees', Icons.people_outline),
+            ('add', 'Add employee', Icons.person_add_alt),
+            ('roles', 'Departments & roles', Icons.account_tree_outlined),
+            ('company', 'Company settings', Icons.business),
+            ('copy', 'Copy company code', Icons.copy),
+          ])
+            ListTile(
+              leading: Icon(icon, color: teal),
+              title: Text(label),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                if (target == 'copy') {
+                  await Clipboard.setData(
+                    ClipboardData(text: team.state['cid'].toString()),
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Company code copied')),
+                    );
+                  }
+                  return;
+                }
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => target == 'roles' || target == 'add'
+                        ? TeamSetup(team: team, departments: target == 'roles')
+                        : Accounts(session: team, start: target),
+                  ),
+                );
+                if (context.mounted) refresh();
+              },
+            ),
+        ],
       ),
     );
   }

@@ -25,7 +25,10 @@ class _EditorState extends State<Editor> {
   late final name = TextEditingController(text: t?.name),
       site = TextEditingController(text: t?.site);
   final note = TextEditingController();
-  late Heat? heat = t?.heat;
+  late DateTime? expected = DateTime.tryParse(t?.extras['expectedStart'] ?? '');
+  late Heat? manualHeat = t?.heat;
+  Heat? get heat =>
+      expected == null ? manualHeat : Heat.forStart(received, expected!);
   late Activity stage = t?.stage ?? Activity.enquiry;
   late DateTime? custom = t?.due;
   int? hours;
@@ -142,6 +145,7 @@ class _EditorState extends State<Editor> {
       t?.history ?? [],
       extras: {
         ...?t?.extras,
+        'expectedStart': expected?.toIso8601String(),
         'source': source,
         'agreed': agreed.text,
         'checks': checks,
@@ -350,17 +354,29 @@ class _EditorState extends State<Editor> {
               ],
             ),
           const SizedBox(height: 15),
-          const Text('Lead category'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final h in Heat.values)
-                ChoiceChip(
-                  label: Text(h.label),
-                  selected: heat == h,
-                  onSelected: (v) => setState(() => heat = v ? h : null),
-                ),
-            ],
+          const Text('Expected work start'),
+          LeadWindows(
+            selected: heat,
+            choose: (h) => setState(() {
+              expected = null;
+              manualHeat = h;
+            }),
+          ),
+          TextButton(
+            onPressed: () async {
+              final date = await showDatePicker(
+                context: context,
+                firstDate: received,
+                lastDate: DateTime(2200),
+                initialDate: expected == null || expected!.isBefore(received)
+                    ? received
+                    : expected,
+              );
+              if (mounted && date != null) setState(() => expected = date);
+            },
+            child: Text(
+              expected == null ? 'Pick expected date' : fullDay(expected!),
+            ),
           ),
           const SizedBox(height: 15),
           DropdownButtonFormField<Activity>(
@@ -632,4 +648,35 @@ String rupees(double v) {
     n = '$n,$end';
   }
   return '₹$n${parts.length > 1 && parts.last != "00" ? ".${parts.last}" : ""}';
+}
+
+class LeadWindows extends StatelessWidget {
+  final Heat? selected;
+  final ValueChanged<Heat?>? choose;
+  const LeadWindows({super.key, this.selected, this.choose});
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final h in Heat.values)
+        ListTile(
+          leading: Icon(
+            Icons.circle,
+            size: 14,
+            color: [red, Colors.orange, Colors.blue][h.index],
+          ),
+          title: Text(h.label),
+          subtitle: Text(h.window),
+          trailing: choose == null
+              ? null
+              : Icon(
+                  selected == h
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+          onTap: choose == null
+              ? null
+              : () => choose!(selected == h ? null : h),
+        ),
+    ],
+  );
 }
