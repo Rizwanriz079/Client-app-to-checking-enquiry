@@ -9,11 +9,11 @@ void main() {
       final task = t.update(a, now);
       expect(
         task.due.difference(now).inHours,
-        [4, 5, 13, 24, 36, 24, 24, 24, 0, 0][a.index],
+        [4, 5, 13, 24, 36, 24, 24, 24, 24, 0, 0, 0][a.index],
       );
       expect(
         plan([task], now).isEmpty,
-        [Activity.done, Activity.rejected].contains(a),
+        [Activity.done, Activity.closed, Activity.rejected].contains(a),
       );
     }
   });

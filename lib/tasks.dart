@@ -16,7 +16,9 @@ enum Activity {
   visit('Site visit', 'Visit site', 24),
   confirmed('Confirmed', 'Plan job', 24),
   roofing('Roofing in progress', 'Check installation', 24),
-  done('Done', 'Completed', 0),
+  quality('Quality check', 'Inspect roof', 24),
+  done('Project completed', 'Completed', 0),
+  closed('Enquiry closed', 'Closed', 0),
   rejected('Rejected', 'Closed', 0);
 
   const Activity(this.label, this.action, this.hours);
@@ -25,14 +27,25 @@ enum Activity {
 }
 
 class Task {
+  final Map<String, dynamic> extras;
   final int id;
   final String name, site, phone, project;
   final double area, rate, labour;
-  bool get job => stage == Activity.confirmed || stage == Activity.roofing;
+  bool get job =>
+      stage == Activity.confirmed ||
+      stage == Activity.roofing ||
+      stage == Activity.quality;
   String get location => [site, project].where((s) => s.isNotEmpty).join(' · ');
   final Heat? heat;
   final Activity stage;
   final DateTime due;
+  final DateTime? received, followed;
+  DateTime? get enquiryDate {
+    if (received != null) return received;
+    if (history.isEmpty) return null;
+    return DateTime.tryParse(history.last.split('  ·').first.trim());
+  }
+
   final bool repeat;
   final List<String> history;
   const Task(
@@ -43,7 +56,10 @@ class Task {
     this.due,
     this.repeat,
     this.history, {
+    this.extras = const {},
     this.heat,
+    this.received,
+    this.followed,
     this.phone = "",
     this.project = "",
     this.area = 0,
@@ -57,6 +73,7 @@ class Task {
     DateTime? at,
     bool? daily,
     String note = '',
+    bool contacted = false,
   }) {
     final when = at ?? now.add(Duration(hours: next.hours));
     return Task(
@@ -70,7 +87,10 @@ class Task {
         '${now.toLocal().toString().substring(0, 16)}  ·  ${next.label}${note.isEmpty ? "" : " · $note"}',
         ...history,
       ],
+      extras: extras,
       heat: heat,
+      received: enquiryDate ?? now,
+      followed: contacted ? now : followed,
       phone: phone,
       project: project,
       area: area,
@@ -81,6 +101,9 @@ class Task {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'extras': extras,
+    'received': enquiryDate?.toIso8601String(),
+    'followed': followed?.toIso8601String(),
     'heat': heat?.name,
     'phone': phone,
     'project': project,
@@ -102,6 +125,9 @@ class Task {
     DateTime.fromMillisecondsSinceEpoch(m['due']),
     m['repeat'],
     List<String>.from(m['history']),
+    extras: Map<String, dynamic>.from(m['extras'] ?? {}),
+    received: DateTime.tryParse(m['received'] ?? ''),
+    followed: DateTime.tryParse(m['followed'] ?? ''),
     heat: Heat.values.where((h) => h.name == m['heat']).firstOrNull,
     phone: m['phone'] ?? '',
     project: m['project'] ?? '',
@@ -136,25 +162,28 @@ List<Alert> plan(List<Task> tasks, DateTime now, {int capacity = 60}) {
   return queue.take(capacity).toList();
 }
 
-DateTime evening(DateTime day) => DateTime(day.year, day.month, day.day, 18);
+DateTime evening(DateTime day, [int hour = 18]) =>
+    DateTime(day.year, day.month, day.day, hour);
 
 List<Task> pendingFor(
   Iterable<Task> tasks,
   DateTime now, {
   bool eveningOnly = false,
+  int hour = 18,
 }) {
   final end = eveningOnly
-      ? evening(now)
+      ? evening(now, hour)
       : DateTime(now.year, now.month, now.day + 1);
   return tasks.where((t) => t.open && t.due.isBefore(end)).toList()
     ..sort((a, b) => a.due.compareTo(b.due));
 }
 
 // Reserve slot 99 per enquiry for the next evening check.
-List<Alert> schedule(List<Task> tasks, DateTime now) {
+List<Alert> schedule(List<Task> tasks, DateTime now, {int hour = 18}) {
   final alerts = plan(tasks, now);
+  if (hour == 0) return alerts;
   for (final t in tasks.where((t) => t.open)) {
-    final check = evening(t.due.isAfter(now) ? t.due : now);
+    final check = evening(t.due.isAfter(now) ? t.due : now, hour);
     if (!check.isAfter(now) || !t.due.isBefore(check)) continue;
     if (!t.repeat && t.due.isBefore(DateTime(now.year, now.month, now.day))) {
       continue;

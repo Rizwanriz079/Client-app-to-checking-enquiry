@@ -19,17 +19,60 @@ class Estimate {
   final Task client;
   const Estimate(this.client);
   String get area => rupees(client.area).substring(1);
-  double get sheets => rounded(client.area * client.rate);
+  Map<String, dynamic> get x => client.extras;
+  bool get detailed => x['detailed'] == true;
+  double get size => (x['size'] ?? 6).toDouble();
+  double get cover => (x['cover'] ?? 5.2).toDouble();
+  int get count => cover <= 0
+      ? 0
+      : ((client.area * 100).round() + (cover * 100).round() - 1) ~/
+            (cover * 100).round();
+  double get unit => rounded(size * client.rate);
+  double get sheets =>
+      detailed ? rounded(count * unit) : rounded(client.area * client.rate);
+  String get company => x['company'] ?? 'Ashcrest Roofing';
+  String get date => x['date'] ?? fullDay(DateTime.now());
+  String get note => x['note'] ?? '';
+  String get freight =>
+      '${rupees((x["min"] ?? 0).toDouble())} – ${rupees((x["max"] ?? 0).toDouble())}';
+  String get range =>
+      '${rupees(sheets + work + (x["min"] ?? 0))} – ${rupees(sheets + work + (x["max"] ?? 0))}';
+
   double get work => rounded(client.area * client.labour);
   String get total => rupees(sheets + work);
   String get ref => 'RG-${client.id.toString().padLeft(4, "0")}';
-  String get message =>
-      '''Hi ${client.name},
+  String get productLine =>
+      (x['product'] ?? '') == '' ? '' : 'Product: ${x["product"]}\n';
+  String get message => detailed
+      ? '''*QUOTATION — $company*
+$ref  ·  $date
+
+Customer: ${client.name}
+Location: ${client.location}
+${productLine}Project area: $area sq ft
+Sheet size: ${plain(size)} sq ft
+Coverage: ${plain(cover)} sq ft per sheet
+Sheets required: $count
+Rate: ${rupees(client.rate)}/sq ft · ${rupees(unit)}/sheet
+
+Roofing sheets: $count × ${rupees(unit)} = ${rupees(sheets)}
+Fabrication with frame & installation: $area × ${rupees(client.labour)} = ${rupees(work)}
+Transport estimate: $freight
+
+*Estimated total: $range*
+
+Exact transport cost will be confirmed at dispatch.
+$note
+
+Regards,
+$company'''
+      : '''Hi ${client.name},
 
 Thank you for your enquiry${client.location.isEmpty ? '' : ' for ${client.location}'}.
 
-*Ridge • Roofing estimate $ref*
-Area: $area sq ft
+*$company • Roofing estimate $ref*
+$date
+${productLine}Area: $area sq ft
 
 *Option 1 • Sheets only*
 $area sq ft × ${rupees(client.rate)} = *${rupees(sheets)}*
@@ -41,7 +84,11 @@ Fabrication & installation: $area sq ft × ${rupees(client.labour)} = ${rupees(w
 
 Steel and structural materials are excluded. Colour does not affect the rate. Final pricing depends on exact site measurements.
 
-Which option would you prefer? We can show you colour samples or schedule a site visit.''';
+Which option would you prefer? We can show you colour samples or schedule a site visit.
+$note
+
+Regards,
+$company''';
   Uri? get link {
     final phone = whatsappPhone(client.phone);
     return phone == null
@@ -53,7 +100,10 @@ Which option would you prefer? We can show you colour samples or schedule a site
 }
 
 class Quotation extends StatefulWidget {
+  final CloudTeam? team;
   final Task client;
+  final String brand;
+  final int quoteHours;
   final Future<bool> Function(Task) save;
   final Future<bool> Function(Uri)? openChat;
   const Quotation({
@@ -61,6 +111,9 @@ class Quotation extends StatefulWidget {
     required this.client,
     required this.save,
     this.openChat,
+    this.team,
+    this.brand = 'Ashcrest Roofing',
+    this.quoteHours = 24,
   });
   @override
   State<Quotation> createState() => _QuotationState();
@@ -74,13 +127,35 @@ class _QuotationState extends State<Quotation> {
   );
   late final sheets = TextEditingController(text: plain(current.rate));
   late final work = TextEditingController(text: plain(current.labour));
+  late bool detailed = current.extras['detailed'] == true;
+  TextEditingController field(String key, String fallback) =>
+      TextEditingController(text: current.extras[key]?.toString() ?? fallback);
+  late final size = field('size', '6'),
+      cover = field('cover', '5.2'),
+      low = field('min', '0'),
+      high = field('max', '0'),
+      note = field('note', ''),
+      company = field('company', widget.brand);
+  late String product = current.extras['product'] ?? '';
+  late String date = current.extras['date'] ?? fullDay(DateTime.now());
   final scroll = ScrollController();
   int step = 0;
   bool busy = false, opened = false;
   String error = '';
   @override
   void dispose() {
-    for (final c in [phone, area, sheets, work]) {
+    for (final c in [
+      phone,
+      area,
+      sheets,
+      work,
+      size,
+      cover,
+      low,
+      high,
+      company,
+      note,
+    ]) {
       c.dispose();
     }
     scroll.dispose();
@@ -106,13 +181,38 @@ class _QuotationState extends State<Quotation> {
     current.repeat,
     current.history,
     phone: phone.text.trim(),
+    extras: {
+      ...current.extras,
+      'date': date,
+      'product': product,
+      'detailed': detailed,
+      'company': company.text.trim(),
+      'size': number(size),
+      'cover': number(cover),
+      'min': number(low),
+      'max': number(high),
+      'note': note.text.trim(),
+    },
     heat: current.heat,
+    received: current.enquiryDate,
+    followed: current.followed,
     project: current.project,
     area: number(area),
     rate: number(sheets),
     labour: number(work),
   );
-  bool get valid => [area, sheets, work].every((c) => number(c) > 0);
+  bool get valid =>
+      company.text.trim().isNotEmpty &&
+      (!detailed ||
+          (number(cover) > 0 &&
+              number(size) >= number(cover) &&
+              [low, high].every(
+                (c) =>
+                    number(c) > 0 ||
+                    RegExp(r'^0([.]0{1,2})?$').hasMatch(c.text.trim()),
+              ) &&
+              number(high) >= number(low))) &&
+      [area, sheets, work].every((c) => number(c) > 0);
   void page(int n) {
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
@@ -124,8 +224,7 @@ class _QuotationState extends State<Quotation> {
   bool validate() {
     if (!valid) {
       setState(
-        () => error =
-            'Enter a positive area and rates with up to two decimal places.',
+        () => error = 'Check company, area and rates. Coverage must fit the sheet and transport must be low to high.',
       );
       return false;
     }
@@ -183,7 +282,9 @@ class _QuotationState extends State<Quotation> {
     final saved = t.update(
       active ? Activity.quoted : t.stage,
       DateTime.now(),
-      at: active ? null : t.due,
+      at: active
+          ? DateTime.now().add(Duration(hours: widget.quoteHours))
+          : t.due,
       note:
           'WhatsApp sent · +${whatsappPhone(t.phone)}\n${Estimate(t).message}',
     );
@@ -193,7 +294,7 @@ class _QuotationState extends State<Quotation> {
         SnackBar(
           content: Text(
             active
-                ? 'Marked sent · Follow-up in 24 hours'
+                ? 'Marked sent · Follow-up in ${widget.quoteHours} hours'
                 : 'Sent estimate recorded',
           ),
         ),
@@ -218,10 +319,12 @@ class _QuotationState extends State<Quotation> {
       margin: const EdgeInsets.only(top: 13),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: full ? const Color(0xffe7f6f0) : Colors.white,
+        color: full ? lookOf(context).soft : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: full ? const Color(0xffabdcd0) : const Color(0xffd9e3df),
+          color: full
+              ? lookOf(context).main.withValues(alpha: .35)
+              : const Color(0xffd9e3df),
         ),
       ),
       child: Column(
@@ -229,16 +332,16 @@ class _QuotationState extends State<Quotation> {
         children: [
           Text(
             'OPTION 0$n',
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
               fontSize: 11,
               letterSpacing: 1.5,
-              color: teal,
+              color: lookOf(context).main,
             ),
           ),
           Text(
             full ? 'Sheets + installation' : 'Sheets only',
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
           ),
           if (step == 1) ...[
             line('Sheets · ${rupees(e.client.rate)}/sq ft', rupees(e.sheets)),
@@ -248,10 +351,10 @@ class _QuotationState extends State<Quotation> {
           ],
           Text(
             full ? e.total : rupees(e.sheets),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 25,
-              fontWeight: FontWeight.w900,
-              color: teal,
+              fontWeight: FontWeight.w700,
+              color: lookOf(context).main,
             ),
           ),
           if (full && step == 1)
@@ -309,7 +412,7 @@ class _QuotationState extends State<Quotation> {
         ),
         title: Text(
           label,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
         ),
         actions: [
           if (step == 0)
@@ -325,197 +428,354 @@ class _QuotationState extends State<Quotation> {
             ),
         ],
       ),
-      body: ListView(
-        controller: scroll,
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
-        children: [
-          if (step == 1)
-            Container(
-              height: 116,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(19),
-                image: const DecorationImage(
-                  image: AssetImage('assets/kerala.png'),
-                  fit: BoxFit.cover,
-                  alignment: Alignment(0, .44),
-                ),
-              ),
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
+            children: [
+              if (step == 1)
+                Container(
+                  height: 116,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(19),
+                    image: const DecorationImage(
+                      image: AssetImage('assets/kerala.png'),
+                      fit: BoxFit.cover,
+                      alignment: Alignment(0, .44),
+                    ),
+                  ),
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.roofing, color: teal),
+                      Row(
+                        children: [
+                          Icon(Icons.roofing, color: lookOf(context).main),
+                          Text(
+                            ' Quote',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                       Text(
-                        ' Ridge',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                        ),
+                        e.ref,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],
                   ),
-                  Text(
-                    e.ref,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              backgroundColor: const Color(0xffdbf3e9),
-              child: Text(t.name.characters.first.toUpperCase()),
-            ),
-            title: Text(
-              t.name,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
-            ),
-            subtitle: Text(
-              step == 2
-                  ? (recipient == null ? 'Phone number missing' : '+$recipient')
-                  : t.location,
-            ),
-            trailing: step == 1
-                ? Text(
-                    '${e.area} sq ft',
-                    style: const TextStyle(
-                      color: teal,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  )
-                : null,
-          ),
-          if (step == 0) ...[
-            const SizedBox(height: 12),
-            input('WhatsApp number', phone, mobile: true),
-            const SizedBox(height: 6),
-            const Text(
-              'India +91 by default. Include +country code elsewhere.',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-            const SizedBox(height: 20),
-            input('Roof area · sq ft', area),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(child: input('Sheets · ₹/sq ft', sheets)),
-                const SizedBox(width: 10),
-                Expanded(child: input('Labour · ₹/sq ft', work)),
-              ],
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Estimated cost',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ],
-          if (step != 2 && valid) ...[
-            option(1, e),
-            option(2, e),
-            if (step == 1)
-              const Padding(
-                padding: EdgeInsets.only(top: 14),
-                child: Text(
-                  'All colours cost the same. We’ll confirm the final price after measuring your roof.',
                 ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: lookOf(context).soft,
+                  child: Text(t.name.characters.first.toUpperCase()),
+                ),
+                title: Text(
+                  t.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 17,
+                  ),
+                ),
+                subtitle: Text(
+                  step == 2
+                      ? (recipient == null
+                            ? 'Phone number missing'
+                            : '+$recipient')
+                      : t.location,
+                ),
+                trailing: step == 1
+                    ? Text(
+                        '${e.area} sq ft',
+                        style: TextStyle(
+                          color: lookOf(context).main,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    : null,
               ),
-          ],
-          if (step == 2) ...[
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xffe6f6ed),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              padding: const EdgeInsets.all(16),
-              child: SelectableText(
-                e.message,
-                style: const TextStyle(fontSize: 15, height: 1.3),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: e.message));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Message copied')),
-                  );
-                }
-              },
-              icon: const Icon(Icons.copy),
-              label: const Text('Copy message'),
-            ),
-          ],
-        ],
+              if (step == 0) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final mode in [false, true])
+                      ChoiceChip(
+                        label: Text(mode ? 'Sheet package' : 'Simple'),
+                        selected: mode == detailed,
+                        onSelected: (_) => setState(() {
+                          detailed = mode;
+                          opened = false;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (widget.team?.voice ?? true)
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Say area, rate, labour, size, coverage, minimum and maximum',
+                        ),
+                      ),
+                      Mic(
+                        onText: (v) => setState(() {
+                          final parsed = spokenFields(v);
+                          fillSpoken(v, {
+                            'phone': phone,
+                            'area': area,
+                            'rate': sheets,
+                            'labour': work,
+                            'size': size,
+                            'cover': cover,
+                            'min': low,
+                            'max': high,
+                            'note': note,
+                          });
+                          if (parsed.keys.any(
+                            ['size', 'cover', 'min', 'max'].contains,
+                          )) {
+                            detailed = true;
+                          }
+                          opened = false;
+                        }),
+                      ),
+                    ],
+                  ),
+                if (widget.team != null)
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Apply catalogue rates',
+                    ),
+                    items: [
+                      for (final p in widget.team!.state['products'])
+                        DropdownMenuItem<String>(
+                          value: p['id'],
+                          child: Text(
+                            "${p['name']} · ${p['colour']} · ₹${p['rate']}",
+                          ),
+                        ),
+                    ],
+                    onChanged: (id) => setState(() {
+                      final p = widget.team!.state['products'].firstWhere(
+                        (v) => v['id'] == id,
+                      );
+                      product =
+                          "${p['name']} · ${p['category']} · ${p['colour']}";
+                      sheets.text = p['rate'].toString();
+                      work.text = p['labour'].toString();
+                      size.text = p['size'].toString();
+                      cover.text = p['coverage'].toString();
+                      opened = false;
+                    }),
+                  ),
+                if (product.isNotEmpty) Text(product),
+                const SizedBox(height: 14),
+                input('WhatsApp number', phone, mobile: true),
+                const SizedBox(height: 6),
+                const Text(
+                  'India +91 by default. Include +country code elsewhere.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 20),
+                input('Roof area · sq ft', area),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: input('Sheets · ₹/sq ft', sheets)),
+                    const SizedBox(width: 10),
+                    Expanded(child: input('Labour · ₹/sq ft', work)),
+                  ],
+                ),
+                if (detailed) ...[
+                  for (final item in [
+                    ('Sheet size · sq ft', size),
+                    ('Coverage per sheet · sq ft', cover),
+                    ('Transport minimum · ₹', low),
+                    ('Transport maximum · ₹', high),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: input(item.$1, item.$2),
+                    ),
+                ],
+                ListTile(
+                  title: Text(date),
+                  leading: const Icon(Icons.event),
+                  onTap: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (mounted && d != null) {
+                      setState(() {
+                        date = fullDay(d);
+                        opened = false;
+                      });
+                    }
+                  },
+                ),
+                for (final pair in [
+                  ('Company', company),
+                  ('Note for customer', note),
+                ])
+                  TextField(
+                    controller: pair.$2,
+                    maxLines: null,
+                    decoration: InputDecoration(labelText: pair.$1),
+                    onChanged: (_) => setState(() => opened = false),
+                  ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Estimated cost',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                ),
+              ],
+              if (step != 2 && valid) ...[
+                if (detailed || step == 1)
+                  SelectableText(e.message.replaceAll('*', ''))
+                else ...[
+                  option(1, e),
+                  option(2, e),
+                  if (step == 1)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 14),
+                      child: Text(
+                        'All colours cost the same. We’ll confirm the final price after measuring your roof.',
+                      ),
+                    ),
+                ],
+                if (step == 1)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await printQuote(e.message.replaceAll('*', ''));
+                      } catch (_) {
+                        if (mounted) {
+                          setState(
+                            () => error =
+                                'PDF export unavailable on this device.',
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.picture_as_pdf),
+                    label: const Text('Print / Save PDF'),
+                  ),
+              ],
+              if (step == 2) ...[
+                Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xffe6f6ed),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  padding: const EdgeInsets.all(16),
+                  child: SelectableText(
+                    e.message,
+                    style: const TextStyle(fontSize: 15, height: 1.3),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: e.message));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Message copied')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Copy message'),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (error.isNotEmpty)
-                Text(error, style: const TextStyle(color: Colors.red)),
-              if (step == 2)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: Text(
-                    opened
-                        ? 'Only confirm if you tapped Send in WhatsApp.'
-                        : 'Review the number and tap Send in WhatsApp.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (error.isNotEmpty)
+                    Text(error, style: const TextStyle(color: Colors.red)),
+                  if (step == 2)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Text(
+                        opened
+                            ? 'Only confirm if you tapped Send in WhatsApp.'
+                            : 'Review the number and tap Send in WhatsApp.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: step == 2
+                          ? const Color(0xff08794b)
+                          : lookOf(context).main,
+                      minimumSize: const Size(double.infinity, 54),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () {
+                            if (opened && step == 2) {
+                              mark();
+                            } else if (step == 2) {
+                              launch();
+                            } else if (validate()) {
+                              page(step + 1);
+                            }
+                          },
+                    icon: Icon(
+                      opened && step == 2
+                          ? Icons.check
+                          : step == 0
+                          ? Icons.visibility_outlined
+                          : Icons.chat_outlined,
+                    ),
+                    label: Text(
+                      opened && step == 2
+                          ? 'I sent it · Mark as sent'
+                          : [
+                              'Preview quotation',
+                              'Review WhatsApp message',
+                              'Open WhatsApp',
+                            ][step],
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: step == 2 ? const Color(0xff08794b) : teal,
-                  minimumSize: const Size(double.infinity, 54),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-                onPressed: busy
-                    ? null
-                    : () {
-                        if (opened && step == 2) {
-                          mark();
-                        } else if (step == 2) {
-                          launch();
-                        } else if (validate()) {
-                          page(step + 1);
-                        }
-                      },
-                icon: Icon(
-                  opened && step == 2
-                      ? Icons.check
-                      : step == 0
-                      ? Icons.visibility_outlined
-                      : Icons.chat_outlined,
-                ),
-                label: Text(
-                  opened && step == 2
-                      ? 'I sent it · Mark as sent'
-                      : [
-                          'Preview quotation',
-                          'Review WhatsApp message',
-                          'Open WhatsApp',
-                        ][step],
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                  if (opened && step == 2)
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => opened = false),
+                      child: const Text('I didn’t send it'),
+                    ),
+                ],
               ),
-              if (opened && step == 2)
-                TextButton(
-                  onPressed: busy ? null : () => setState(() => opened = false),
-                  child: const Text('I didn’t send it'),
-                ),
-            ],
+            ),
           ),
         ),
       ),

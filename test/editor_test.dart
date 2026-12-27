@@ -51,7 +51,8 @@ void main() {
     await tap('Save reminder');
     expect(result!.due.difference(DateTime.now()).inMinutes, closeTo(240, 1));
     await tap('Open');
-    await tap('Mark done');
+    await tap('Close enquiry');
+    await tap('Confirm');
     expect(result!.open, false);
   });
 }

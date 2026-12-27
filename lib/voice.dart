@@ -5,7 +5,7 @@ class Mic extends StatelessWidget {
   const Mic({super.key, required this.onText});
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: const Icon(Icons.mic_none, color: teal),
+    icon: Icon(Icons.mic_none, color: lookOf(context).main, size: 21),
     tooltip: 'Dictate',
     onPressed: () async {
       final text = await showDialog<String>(
@@ -106,4 +106,79 @@ class _DictationState extends State<Dictation> {
       ),
     ],
   );
+}
+
+// Labelled dictation keeps amounts separate from phone numbers.
+Map<String, String> spokenFields(String text) {
+  const labels = {
+    'name': 'name',
+    'പേര്': 'name',
+    'phone': 'phone',
+    'ഫോൺ': 'phone',
+    'location': 'site',
+    'സ്ഥലം': 'site',
+    'project': 'project',
+    'പ്രോജക്ട്': 'project',
+    'area': 'area',
+    'വിസ്തീർണം': 'area',
+    'rate': 'rate',
+    'നിരക്ക്': 'rate',
+    'labour': 'labour',
+    'labor': 'labour',
+    'കൂലി': 'labour',
+    'coverage': 'cover',
+    'കവറേജ്': 'cover',
+    'size': 'size',
+    'വലിപ്പം': 'size',
+    'minimum': 'min',
+    'മിനിമം': 'min',
+    'maximum': 'max',
+    'മാക്സിമം': 'max',
+    'note': 'note',
+    'കുറിപ്പ്': 'note',
+    'email': 'email',
+    'department': 'department',
+    'company': 'company',
+  };
+  final re = RegExp(
+    "(?:^|[ ,;])(${labels.keys.join('|')}"
+    r')\s*[:]?\s+',
+    caseSensitive: false,
+  );
+  final matches = re.allMatches(text).toList();
+  final result = <String, String>{};
+  for (int i = 0; i < matches.length; i++) {
+    final key = labels[matches[i][1]!.toLowerCase()]!;
+    var val = text
+        .substring(
+          matches[i].end,
+          i + 1 == matches.length ? text.length : matches[i + 1].start,
+        )
+        .trim()
+        .replaceAll(RegExp(r'[,;.]+$'), '');
+    if (key == 'phone') {
+      val = val.replaceAll(RegExp(r'[^+0-9]'), '');
+    }
+    if ([
+      'area',
+      'labour',
+      'rate',
+      'size',
+      'cover',
+      'min',
+      'max',
+    ].contains(key)) {
+      val =
+          RegExp(r'\d+(?:\.\d+)?').firstMatch(val.replaceAll(',', ''))?[0] ??
+          '';
+    }
+    if (val.isNotEmpty) result[key] = val;
+  }
+  return result;
+}
+
+void fillSpoken(String text, Map<String, TextEditingController> fields) {
+  for (final e in spokenFields(text).entries) {
+    fields[e.key]?.text = e.value;
+  }
 }

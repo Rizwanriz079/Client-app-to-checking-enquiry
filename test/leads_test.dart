@@ -74,8 +74,8 @@ void main() {
       ];
       await tester.pumpWidget(MaterialApp(home: Agenda(preview: data)));
       await tester.pumpAndSettle();
-      expect(find.text('Today & overdue · 2'), findsOneWidget);
-      await tester.tap(find.text('View all leads'));
+      expect(find.text('Daily reminders · 2'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Leads · 2'), findsOneWidget);
       await tester.tap(find.text('Hot 1'));

@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="icon" type="image/png" href="ridge.png">
+  <link rel="apple-touch-icon" href="ridge.png">
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,6 +11,7 @@
   <style>body{font:18px system-ui;color:#00665f;margin:0}p{text-align:center;margin-top:40vh}</style>
 </head>
 <body>
+  <script>window.printRidge=t=>{const w=window.open("","_blank");if(!w)return false;w.opener=null;w.document.title="Roofing quotation";const b=w.document.body;b.style="white-space:pre-wrap;font:15px/1.6 system-ui;color:#18334a;margin:8%;overflow-wrap:anywhere";const h=w.document.createElement("h2");h.style="color:#00665f;border-bottom:2px solid";h.textContent="ROOFING   /   QUOTATION";b.append(h,w.document.createTextNode(t));w.print();return true}</script>
   <p id="loading">Opening Ridge…</p>
   <script>window.addEventListener('flutter-first-frame',()=>document.getElementById('loading')?.remove())</script>
   <script src="flutter_bootstrap.js" async></script>

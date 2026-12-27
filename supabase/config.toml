@@ -1,0 +1,3 @@
+project_id = "ridge"
+[functions.meta-leads]
+verify_jwt = false

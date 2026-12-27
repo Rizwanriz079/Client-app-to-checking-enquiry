@@ -1,10 +1,21 @@
 part of 'main.dart';
 
 class Editor extends StatefulWidget {
+  final CloudTeam? team;
   final Task? task;
   final int id;
   final bool quote;
-  const Editor({super.key, this.quote = false, this.task, required this.id});
+  final Rules? rules;
+  final VoidCallback? openQuote;
+  const Editor({
+    super.key,
+    this.team,
+    this.quote = false,
+    this.rules,
+    this.openQuote,
+    this.task,
+    required this.id,
+  });
   @override
   State<Editor> createState() => _EditorState();
 }
@@ -20,10 +31,52 @@ class _EditorState extends State<Editor> {
   int? hours;
   late bool daily = t?.repeat ?? true;
   String error = '';
+  late DateTime received = t?.enquiryDate ?? DateTime.now();
+  late String source = t?.extras['source'] ?? 'Direct';
+  late final referrer = TextEditingController(text: t?.extras['referrer']),
+      gst = TextEditingController(text: t?.extras['gst']),
+      qc = TextEditingController(text: t?.extras['qc']);
+  late final agreed = TextEditingController(
+    text: t?.extras['agreed']?.toString(),
+  );
+  late final checks = Data.from(t?.extras['checks'] ?? {});
+  bool get qcEnabled => widget.team?.quality ?? true;
+  bool followed = false;
+  int get minutes => hours != null
+      ? hours! * 60
+      : (widget.rules ?? Rules()).delay(stage, heat);
+  Future<void> closeRecord(Activity status) async {
+    final title = status == Activity.done
+        ? 'Complete project'
+        : 'Close enquiry';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('$title?'),
+        content: const Text('This stops future reminders for this record.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      setState(() => stage = status);
+      save();
+    }
+  }
+
   @override
   void dispose() {
     name.dispose();
-    for (final c in [phone, project, area, rate, labour]) {
+    agreed.dispose();
+    for (final c in [phone, project, area, rate, labour, referrer, gst, qc]) {
       c.dispose();
     }
     site.dispose();
@@ -59,6 +112,11 @@ class _EditorState extends State<Editor> {
 
   void save() {
     final now = DateTime.now();
+    if (agreed.text.isNotEmpty &&
+        !RegExp(r'^\d+([.]\d{1,2})?$').hasMatch(agreed.text)) {
+      setState(() => error = 'Check agreed value');
+      return;
+    }
     if (name.text.trim().isEmpty) {
       setState(() => error = 'Enter a client name');
       return;
@@ -82,7 +140,18 @@ class _EditorState extends State<Editor> {
       now,
       daily,
       t?.history ?? [],
+      extras: {
+        ...?t?.extras,
+        'source': source,
+        'agreed': agreed.text,
+        'checks': checks,
+        'referrer': referrer.text.trim(),
+        'gst': gst.text.trim(),
+        'qc': qc.text.trim(),
+      },
       heat: heat,
+      received: received,
+      followed: t?.followed,
       phone: phone.text.trim(),
       project: project.text.trim(),
       area: value(area),
@@ -96,8 +165,9 @@ class _EditorState extends State<Editor> {
         now,
         at: stage.hours == 0
             ? null
-            : custom ?? now.add(Duration(hours: hours ?? stage.hours)),
+            : custom ?? now.add(Duration(minutes: minutes)),
         note: note.text.trim(),
+        contacted: followed,
       ),
     );
   }
@@ -105,7 +175,7 @@ class _EditorState extends State<Editor> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final when = custom ?? now.add(Duration(hours: hours ?? stage.hours));
+    final when = custom ?? now.add(Duration(minutes: minutes));
     final date = DateUtils.isSameDay(when, now)
         ? 'Today'
         : DateUtils.isSameDay(when, now.add(const Duration(days: 1)))
@@ -123,12 +193,7 @@ class _EditorState extends State<Editor> {
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          labelText: title,
-          suffixIcon: number
-              ? null
-              : Mic(onText: (v) => setState(() => c.text = v)),
-        ),
+        decoration: InputDecoration(labelText: title),
       ),
     );
     final fields = Column(
@@ -137,10 +202,52 @@ class _EditorState extends State<Editor> {
         field(phone, 'Phone'),
         field(site, 'Location'),
         field(project, 'Project'),
+        ExpansionTile(
+          title: Text('Source · $source'),
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: source,
+              items: [
+                for (final v in [
+                  'Direct',
+                  'Architect',
+                  'Engineer',
+                  'Dealer',
+                  'Shop',
+                  'Freelancer',
+                  'Interior designer',
+                  'Other',
+                ])
+                  DropdownMenuItem(value: v, child: Text(v)),
+              ],
+              onChanged: (v) => setState(() => source = v!),
+            ),
+            field(referrer, 'Referred by / organisation'),
+            field(gst, 'GSTIN (optional)'),
+          ],
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Enquiry date'),
+          subtitle: Text(fullDay(received)),
+          trailing: const Icon(Icons.date_range_outlined),
+          onTap: () async {
+            final d = await showDatePicker(
+              context: context,
+              initialDate: received,
+              firstDate: DateTime(2000),
+              lastDate: DateTime.now(),
+            );
+            if (d != null && mounted) setState(() => received = d);
+          },
+        ),
+        field(agreed, 'Agreed value ₹', number: true),
         field(area, 'Roof area · sq ft', number: true),
       ],
     );
-    final selected = custom == null ? (hours ?? stage.hours) : 0;
+    final selected = custom == null
+        ? (minutes % 60 == 0 ? minutes ~/ 60 : -1)
+        : 0;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         18,
@@ -155,6 +262,28 @@ class _EditorState extends State<Editor> {
             alignment: Alignment.centerLeft,
             child: BackButton(onPressed: () => Navigator.pop(context)),
           ),
+          if (widget.team?.voice ?? true)
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Say name, phone, location and area'),
+                ),
+                Mic(
+                  onText: (v) => setState(
+                    () => fillSpoken(v, {
+                      'name': name,
+                      'phone': phone,
+                      'site': site,
+                      'project': project,
+                      'area': area,
+                      'note': note,
+                      'rate': rate,
+                      'labour': labour,
+                    }),
+                  ),
+                ),
+              ],
+            ),
           Text(t == null ? 'New enquiry' : 'Set reminder', style: heading),
           if (t == null)
             fields
@@ -162,21 +291,63 @@ class _EditorState extends State<Editor> {
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               leading: CircleAvatar(
-                backgroundColor: const Color(0xffc1e8df),
+                backgroundColor: lookOf(context).soft,
                 radius: 25,
                 child: Text(t!.name.characters.first.toUpperCase()),
               ),
               title: Text(
                 t!.name,
                 style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               subtitle: Text(
                 t!.location.isEmpty ? 'Edit client details' : t!.location,
               ),
               children: [fields],
+            ),
+          if (t != null)
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: () => contact(context, t!),
+                  icon: const Icon(Icons.call_outlined, size: 18),
+                  label: const Text('Call'),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final n = whatsappPhone(t!.phone);
+                    var ok = false;
+                    if (n != null) {
+                      try {
+                        ok = await launchUrl(
+                          Uri.https('wa.me', '/$n'),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      } catch (_) {}
+                    }
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Check the saved phone number and WhatsApp.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.chat_outlined, size: 18),
+                  label: const Text('WhatsApp'),
+                ),
+                if (widget.openQuote != null)
+                  TextButton.icon(
+                    onPressed: widget.openQuote,
+                    icon: const Icon(Icons.description_outlined, size: 18),
+                    label: const Text('Quote'),
+                  ),
+              ],
             ),
           const SizedBox(height: 15),
           const Text('Lead category'),
@@ -198,10 +369,12 @@ class _EditorState extends State<Editor> {
             decoration: const InputDecoration(labelText: 'Latest activity'),
             items: [
               for (final a in Activity.values)
-                DropdownMenuItem(
-                  value: a,
-                  child: Text(a.label, overflow: TextOverflow.ellipsis),
-                ),
+                if ((a.hours > 0 || a == Activity.rejected || a == stage) &&
+                    (qcEnabled || a != Activity.quality || a == stage))
+                  DropdownMenuItem(
+                    value: a,
+                    child: Text(a.label, overflow: TextOverflow.ellipsis),
+                  ),
             ],
             onChanged: (a) => setState(() {
               stage = a!;
@@ -215,7 +388,7 @@ class _EditorState extends State<Editor> {
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 'Remind me in',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
               ),
             ),
             LayoutBuilder(
@@ -235,17 +408,21 @@ class _EditorState extends State<Editor> {
                                 error = '';
                               }),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 56),
+                          minimumSize: const Size(0, 46),
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(13),
                           ),
-                          backgroundColor: selected == h ? teal : Colors.white,
+                          backgroundColor: selected == h
+                              ? lookOf(context).main
+                              : Colors.white,
                           foregroundColor: selected == h
                               ? Colors.white
                               : Colors.black87,
                           side: BorderSide(
-                            color: selected == h ? teal : Colors.black26,
+                            color: selected == h
+                                ? lookOf(context).main
+                                : Colors.black26,
                           ),
                         ),
                         child: Wrap(
@@ -254,8 +431,8 @@ class _EditorState extends State<Editor> {
                             Text(
                               h == 0 ? 'Custom' : '$h hours',
                               style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             if (selected == h)
@@ -269,23 +446,28 @@ class _EditorState extends State<Editor> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xffe2f5ef),
-                child: Icon(Icons.notifications_none, color: teal),
+              onTap: pick,
+              trailing: const Icon(Icons.edit_calendar_outlined),
+              leading: CircleAvatar(
+                backgroundColor: lookOf(context).soft,
+                child: Icon(
+                  Icons.notifications_none,
+                  color: lookOf(context).main,
+                ),
               ),
               title: Text(
                 '${when.isBefore(now) ? "Overdue · " : ""}$date at ${clockText(when)}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
             const Divider(),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               activeThumbColor: Colors.white,
-              activeTrackColor: Colors.green,
+              activeTrackColor: lookOf(context).main,
               title: const Text(
                 'Repeat if still pending',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: const Text('Every 24 hours while pending'),
               value: daily,
@@ -297,7 +479,7 @@ class _EditorState extends State<Editor> {
           FilledButton(
             onPressed: save,
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 54),
+              minimumSize: const Size(0, 48),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -308,7 +490,7 @@ class _EditorState extends State<Editor> {
                   : t == null
                   ? 'Save enquiry'
                   : 'Save reminder',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),
           if (t != null && t!.open && stage.hours > 0)
@@ -320,6 +502,7 @@ class _EditorState extends State<Editor> {
                   custom = null;
                   hours ??= 24;
                 }
+                followed = true;
                 note.text = [
                   'Followed up',
                   if (note.text.trim().isNotEmpty) note.text.trim(),
@@ -329,12 +512,58 @@ class _EditorState extends State<Editor> {
               child: const Text('Followed up · schedule next'),
             ),
           if (t != null && t!.open)
-            TextButton(
-              onPressed: () {
-                setState(() => stage = Activity.done);
-                save();
-              },
-              child: const Text('Mark done'),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                if (!t!.job)
+                  TextButton(
+                    onPressed: () {
+                      stage = Activity.missed;
+                      custom = null;
+                      hours = null;
+                      save();
+                    },
+                    child: const Text('No answer'),
+                  ),
+                if (!t!.job)
+                  TextButton(
+                    onPressed: () => closeRecord(Activity.closed),
+                    child: const Text('Close enquiry'),
+                  ),
+                if (t!.job)
+                  TextButton(
+                    onPressed: () => closeRecord(Activity.done),
+                    child: const Text('Complete project'),
+                  ),
+              ],
+            ),
+          if (qcEnabled)
+            ExpansionTile(
+              title: const Text('Quality inspection'),
+              children: [
+                for (final k in [
+                  'Measurements and pitch verified',
+                  'Frame and supports inspected',
+                  'Sheets aligned and undamaged',
+                  'Fixings and overlaps checked',
+                  'Ridges and flashings sealed',
+                  'Drainage checked',
+                  'Leak test recorded',
+                  'Debris removed',
+                  'Defects resolved',
+                  'Customer handover',
+                ])
+                  DropdownButtonFormField<String>(
+                    initialValue: checks[k] ?? 'Pending',
+                    decoration: InputDecoration(labelText: k),
+                    items: [
+                      for (final v in ['Pending', 'Pass', 'Fail', 'N/A'])
+                        DropdownMenuItem(value: v, child: Text(v)),
+                    ],
+                    onChanged: (v) => setState(() => checks[k] = v),
+                  ),
+                field(qc, 'Inspection notes / corrective work'),
+              ],
             ),
           field(note, 'Activity note'),
           ExpansionTile(

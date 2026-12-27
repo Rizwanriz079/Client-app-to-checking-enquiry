@@ -28,7 +28,7 @@ class Reminders {
                   ),
                   AndroidNotificationAction(
                     'done',
-                    'Mark done',
+                    'Followed up',
                     showsUserInterface: true,
                   ),
                 ]
@@ -54,7 +54,7 @@ class Reminders {
                 for (final a in [
                   ('call', 'Call now'),
                   ('later', 'Remind in 4 hours'),
-                  ('done', 'Mark done'),
+                  ('done', 'Followed up'),
                 ])
                   DarwinNotificationAction.plain(
                     a.$1,
@@ -104,8 +104,8 @@ class Reminders {
     body: 'One reminder, two notes',
     notificationDetails: details(),
   );
-  Future<void> sync(List<Task> tasks) async {
-    final alerts = schedule(tasks, DateTime.now());
+  Future<void> sync(List<Task> tasks, {int hour = 18}) async {
+    final alerts = schedule(tasks, DateTime.now(), hour: hour);
     final wanted = {
       for (final a in alerts)
         a.id:

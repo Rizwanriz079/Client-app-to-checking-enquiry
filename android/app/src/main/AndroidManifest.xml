@@ -24,11 +24,52 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+        </activity>
+        <activity-alias android:name="${applicationId}.RidgeTeal"
+            android:targetActivity="com.ridge.followups.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:label="Ridge" android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name="${applicationId}.RidgeBlack"
+            android:targetActivity="com.ridge.followups.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="Ridge" android:icon="@drawable/ridge_black">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="${applicationId}.RidgeWhite"
+            android:targetActivity="com.ridge.followups.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="Ridge" android:icon="@drawable/ridge_white">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="${applicationId}.RidgeAtlantic"
+            android:targetActivity="com.ridge.followups.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="Ridge" android:icon="@drawable/ridge_atlantic">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="${applicationId}.RidgeTerracotta"
+            android:targetActivity="com.ridge.followups.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="Ridge" android:icon="@drawable/ridge_terracotta">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

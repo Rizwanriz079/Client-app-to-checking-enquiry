@@ -125,7 +125,7 @@ void main() {
     expect(find.text('₹2,12,500'), findsOneWidget);
     await capture('Ridge-Edit');
     await tap('Preview quotation');
-    expect(find.text('₹9,62,500'), findsOneWidget);
+    expect(find.textContaining('₹9,62,500'), findsOneWidget);
     await capture('Ridge-Preview');
     await tap('Review WhatsApp message');
     await capture('Ridge-WhatsApp');

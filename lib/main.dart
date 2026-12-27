@@ -1,4 +1,12 @@
+import 'dart:math' show Random;
+
+import 'package:supabase/supabase.dart' as sb;
+
 import 'dart:async';
+
+import 'pdf_native.dart' if (dart.library.js_interop) 'pdf_browser.dart';
+
+import 'package:http/http.dart' as http;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -13,52 +21,154 @@ import 'package:flutter/services.dart';
 
 import 'alerts.dart';
 import 'tasks.dart';
+part 'team.dart';
+part 'cloud.dart';
+part 'operations.dart';
 part 'editor.dart';
 part 'quotation.dart';
 part 'voice.dart';
 part 'leads.dart';
+part 'style.dart';
+part 'launcher.dart';
+part 'workspace.dart';
+part 'preferences.dart';
 
 const teal = Color(0xff00665f);
 String stamp(DateTime d) =>
     '${d.day}/${d.month}/${d.year} · ${d.hour.toString().padLeft(2, "0")}:${d.minute.toString().padLeft(2, "0")}';
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(
-    MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Ridge',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: teal)
-            .copyWith(primary: teal),
-        scaffoldBackgroundColor: Colors.white,
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
-      ),
-      home: const Agenda(),
-    ),
-  );
+  Look initial = Look.lagoon;
+  try {
+    final name = await SharedPreferencesAsync().getString('ridgeLook');
+    initial = Look.values.where((l) => l.name == name).firstOrNull ?? initial;
+  } catch (_) {
+    /* Storage warnings are handled by Agenda. */
+  }
+  runApp(RidgeApp(initial: initial));
 }
 
 class Agenda extends StatefulWidget {
   final List<Task>? preview;
-  const Agenda({super.key, this.preview});
+  final Team? team;
+  final bool onboarding;
+  final bool demo;
+  const Agenda({
+    super.key,
+    this.preview,
+    this.team,
+    this.onboarding = false,
+    this.demo = false,
+  });
   @override
   State<Agenda> createState() => _AgendaState();
 }
 
 class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   final service = Reminders();
+  String? lastPopup;
+  Rules rules = Rules();
+  DateTimeRange? period;
+  bool byReminder = false;
+  List<Task> get dated => period == null
+      ? tasks
+      : tasks
+            .where(
+              (t) =>
+                  inPeriod(byReminder ? t.due : t.enquiryDate, period!) &&
+                  (!byReminder || t.open),
+            )
+            .toList();
+  void dateFilter(DateTimeRange? range, bool due) => setState(() {
+    period = range;
+    byReminder = due;
+    filter = null;
+  });
+  Future<void> applyRules(Rules value) async {
+    if (widget.preview == null) {
+      await store.setString('reminderRules', jsonEncode(value.values));
+    }
+    if (!mounted) return;
+    setState(() {
+      rules = value;
+      checkedEvening = null;
+    });
+    if (widget.preview == null) await refresh();
+  }
+
   late final store = SharedPreferencesAsync();
   List<Task> tasks = [];
   bool ready = false, allowed = false;
   String issue = '';
-  Timer? timer;
+  Timer? timer, syncTimer;
+  CloudTeam? get cloud =>
+      widget.team is CloudTeam ? widget.team as CloudTeam : null;
+  String syncStatus = 'Connecting';
+  bool syncing = false, live = false;
+  Future<void> syncTeam() async {
+    if (!mounted ||
+        cloud == null ||
+        syncing ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    syncing = true;
+    try {
+      final next = await cloud!.call('state');
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final old = tasks.map((t) => t.id).toSet();
+      cloud!.state = next;
+      setState(() {
+        tasks = cloud!.leads;
+        syncStatus = live ? 'Live' : 'Updated · retrying live';
+      });
+      if (tasks.any((t) => !old.contains(t.id))) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('New lead available')));
+      }
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          syncStatus = 'Sync failed · retry';
+          if (err is sb.PostgrestException &&
+              err.message.contains('No active employee')) {
+            tasks = [];
+            cloud!.state['tasks'] = [];
+            cloud!.state['rights'] = [];
+          }
+        });
+      }
+    } finally {
+      syncing = false;
+    }
+  }
+
   Future<void> chain = Future.value();
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.onboarding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) accounts();
+      });
+    }
+    cloud?.subscribe(syncTeam, (v) {
+      if (mounted) {
+        setState(() {
+          live = v;
+          syncStatus = v ? 'Live' : 'Reconnecting';
+        });
+        if (v) syncTeam();
+      }
+    });
+    if (cloud != null) {
+      syncTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => syncTeam(),
+      );
+    }
+
     timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
       checkTime();
@@ -76,6 +186,8 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   void dispose() {
     query.dispose();
     timer?.cancel();
+    syncTimer?.cancel();
+    cloud?.db.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -84,16 +196,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && ready) {
       if (widget.preview == null) refresh();
-      if (wasHidden) {
-        wasHidden = false;
-        showPending();
-      } else {
-        checkTime();
-      }
-    }
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
-      wasHidden = true;
+      checkTime();
     }
   }
 
@@ -104,6 +207,12 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     } catch (_) {
       setState(() => issue = 'Unable to read saved clients. Restart to retry.');
       return;
+    }
+    try {
+      lastPopup = await store.getString('lastPopup');
+      rules = Rules(jsonDecode(await store.getString('reminderRules') ?? '{}'));
+    } catch (_) {
+      rules = Rules();
     }
     String? payload;
     try {
@@ -116,7 +225,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     if (payload != null) {
       tap(payload);
     } else {
-      showPending();
+      showPending(automatic: true);
     }
     await refresh();
   }
@@ -141,7 +250,13 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
           final now = DateTime.now();
           saveTask(
             action == 'done'
-                ? t.update(Activity.done, now)
+                ? t.update(
+                    t.stage,
+                    now,
+                    at: now.add(const Duration(days: 1)),
+                    note: 'Followed up',
+                    contacted: true,
+                  )
                 : t.update(
                     t.stage,
                     now,
@@ -165,7 +280,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     chain = chain.then((_) async {
       try {
         allowed = await service.enabled(ask: ask);
-        await service.sync(tasks);
+        await service.sync(tasks, hour: rules.hour);
         if (test && allowed) await service.test();
         issue =
             plan(
@@ -189,33 +304,98 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     return chain;
   }
 
+  Future<void> accounts() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => Accounts(session: widget.team)),
+    );
+    if (mounted && widget.team != null) {
+      setState(() => tasks = widget.team!.leads);
+    }
+  }
+
   Future<void> edit([Task? t]) async {
+    final team = widget.team;
+    if (team != null && !team.can(t == null ? 'create' : 'edit')) {
+      if (t != null) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text(t.name),
+            content: SingleChildScrollView(
+              child: Text(
+                [t.phone, t.location, t.stage.label, ...t.history].join('\n'),
+              ),
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Create permission required')),
+        );
+      }
+      return;
+    }
     if (tab == 3 && t != null) {
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
-          builder: (_) => Quotation(client: t, save: saveTask),
+          builder: (_) => Quotation(
+            client: t,
+            team: cloud,
+            brand: widget.team?.brand ?? 'Ashcrest Roofing',
+            save: saveTask,
+            quoteHours: rules.quoteHours,
+          ),
         ),
       );
       return;
     }
+    bool quotation = false;
     final next = await showModalBottomSheet<Task>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.white,
       builder: (context) => Editor(
+        team: cloud,
         quote: tab == 3,
+        rules: rules,
+        openQuote: t == null
+            ? null
+            : () {
+                quotation = true;
+                Navigator.pop(context);
+              },
         task: t,
         id:
             t?.id ??
-            (tasks.isEmpty
+            (team != null
+                ? DateTime.now().microsecondsSinceEpoch % 19999999 + 1
+                : tasks.isEmpty
                 ? 1
                 : tasks.map((x) => x.id).reduce((a, b) => a > b ? a : b) + 1),
       ),
     );
+    if (quotation && mounted && t != null) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Quotation(
+            client: t,
+            team: cloud,
+            brand: widget.team?.brand ?? 'Ashcrest Roofing',
+            save: saveTask,
+            quoteHours: rules.quoteHours,
+          ),
+        ),
+      );
+      return;
+    }
     if (next == null || !mounted) return;
-    await saveTask(next);
+    if (await saveTask(next) && mounted && tab == 3 && t == null) {
+      await edit(next);
+    }
   }
 
   Future<bool> saveTask(Task next) async {
@@ -223,18 +403,23 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     try {
       if (widget.preview == null) {
         await store.setString('tasks', jsonEncode(list));
+      } else if (widget.team != null) {
+        await widget.team!.save(next);
       }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Not saved. Please try again.')),
+          const SnackBar(
+            content: Text('Not saved. Check access or refresh records.'),
+          ),
         );
       }
       return false;
     }
     if (!mounted) return false;
     setState(() {
-      tasks = list;
+      tasks = cloud?.leads ?? list;
+      if (period != null && !dated.contains(next)) period = null;
       filter = null;
       if (!next.open) {
         tab = 1;
@@ -249,12 +434,15 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
 
   int tab = 1;
   Heat? filter;
-  bool showing = false, wasHidden = false;
+  bool showing = false;
   DateTime lastCheck = DateTime.now();
   DateTime? checkedEvening;
+  void redraw() => setState(() {});
+  void pickDate(DateTime value) => setState(() => day = value);
   void choose(Heat? h) => setState(() => filter = h);
   void navigate(int i) => setState(() {
     tab = i;
+    period = null;
     query.clear();
     filter = null;
     day = DateUtils.dateOnly(DateTime.now());
@@ -276,7 +464,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     final count = due.where((t) => t.due.isBefore(now)).length;
     final items = tab == 0
         ? due
-        : tasks.where((t) {
+        : (tab == 1 ? dated : tasks).where((t) {
             final s = '${t.name} ${t.site} ${t.phone} ${t.project}'
                 .toLowerCase();
             return s.contains(query.text.trim().toLowerCase()) &&
@@ -284,390 +472,38 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
                     tab == 3 && (t.open || t.area > 0) ||
                     tab == 4 && (t.job || t.stage == Activity.done));
           }).toList();
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    final dates = List.generate(
-      5,
-      (i) => DateTime(day.year, day.month, day.day + i - 2),
-    );
-    Widget nav(int i, String label, IconData icon) => Expanded(
-      child: InkWell(
-        onTap: () => setState(() {
-          tab = i;
-          query.clear();
-          day = today;
-        }),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: i == tab ? teal : Colors.blueGrey.shade800),
-              Text(
-                label,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: i == tab ? teal : Colors.black87,
-                  fontSize: 12,
-                ),
-              ),
-              Container(
-                margin: const EdgeInsets.only(top: 5),
-                height: 3,
-                width: 30,
-                color: i == tab ? teal : Colors.transparent,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    final header = Container(
-      padding: const EdgeInsets.fromLTRB(24, 16, 18, 0),
-      height: (MediaQuery.sizeOf(context).width * .81).clamp(243.0, 390.0),
-      decoration: const BoxDecoration(
-        image: DecorationImage(
-          image: AssetImage('assets/kerala.png'),
-          fit: BoxFit.cover,
-          alignment: Alignment(.55, 0),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.roofing, size: 30, color: teal),
-              const Text(
-                'Ridge',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 23,
-                  letterSpacing: -1,
-                ),
-              ),
-              const Spacer(),
-              if (!kIsWeb)
-                IconButton.filledTonal(
-                  tooltip: 'Test sound',
-                  onPressed: () => refresh(ask: true, test: true),
-                  icon: const Icon(Icons.volume_up_outlined),
-                ),
-            ],
-          ),
-          const Text(
-            'My day',
-            style: TextStyle(
-              fontSize: 40,
-              fontWeight: FontWeight.w900,
-              height: 1.15,
-              letterSpacing: -1.6,
-            ),
-          ),
-          InkWell(
-            onTap: () async {
-              final d = await showDatePicker(
-                context: context,
-                initialDate: day,
-                firstDate: DateTime(2000),
-                lastDate: DateTime(2200),
-              );
-              if (d != null) setState(() => day = d);
-            },
-            child: Text(
-              '${week[day.weekday - 1]}, ${day.day} ${months[day.month - 1]}',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-    );
+    final wide =
+        MediaQuery.sizeOf(context).width >= 980 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 18;
+    final body = workspace(items, now, wide, count);
+    if (widget.team == null && widget.preview == null) return body;
+    if (widget.team == null && !widget.demo) return body;
     return Scaffold(
-      bottomNavigationBar: wide
-          ? null
-          : SafeArea(
-              top: false,
-              child: Material(
-                color: Colors.white,
-                elevation: 12,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(25),
-                ),
-                child: Row(
-                  children: [
-                    nav(0, 'Today', Icons.calendar_today_outlined),
-                    nav(1, 'Leads', Icons.people_outline),
-                    IconButton.filled(
-                      tooltip: 'New enquiry',
-                      style: IconButton.styleFrom(
-                        backgroundColor: teal,
-                        padding: const EdgeInsets.all(13),
-                      ),
-                      onPressed: ready ? () => edit() : null,
-                      icon: const Icon(Icons.add, size: 29),
-                    ),
-                    nav(3, 'Quotes', Icons.description_outlined),
-                    nav(4, 'Jobs', Icons.engineering_outlined),
-                  ],
-                ),
-              ),
-            ),
       body: SafeArea(
-        bottom: false,
-        child: Row(
+        child: Column(
           children: [
-            if (wide) desktopNav(),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: wide && tab != 0 ? 1080 : 620,
-                  ),
-                  child: ListView(
-                    key: ValueKey(tab),
-                    children: [
-                      if (tab == 0)
-                        Stack(
-                          children: [
-                            header,
-                            Positioned(
-                              bottom: -1,
-                              left: 0,
-                              right: 0,
-                              child: Container(
-                                height: 28,
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.vertical(
-                                    top: Radius.circular(34),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (tab == 0) ...[
-                              Row(
-                                children: [
-                                  for (final d in dates)
-                                    Expanded(
-                                      child: TextButton(
-                                        style: TextButton.styleFrom(
-                                          backgroundColor: d == day
-                                              ? teal
-                                              : Colors.white,
-                                          foregroundColor: d == day
-                                              ? Colors.white
-                                              : Colors.black87,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              18,
-                                            ),
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                        ),
-                                        onPressed: () =>
-                                            setState(() => day = d),
-                                        child: Column(
-                                          children: [
-                                            Text(
-                                              week[d.weekday - 1].substring(
-                                                0,
-                                                3,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${d.day}',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 21,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 22),
-                              Row(
-                                children: [
-                                  const Expanded(
-                                    child: Text('Follow-ups', style: heading),
-                                  ),
-                                  if (count > 0)
-                                    Text(
-                                      '$count overdue',
-                                      style: const TextStyle(
-                                        color: Colors.red,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ] else ...[
-                              const SizedBox(height: 18),
-                              Text(
-                                '${['', 'Leads', '', 'Quotes', 'Jobs'][tab]} · ${items.length}',
-                                style: heading,
-                              ),
-                              const SizedBox(height: 14),
-                              TextField(
-                                controller: query,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: 'Search name, phone or location',
-                                  prefixIcon: const Icon(Icons.search),
-                                  suffixIcon: Mic(
-                                    onText: (v) =>
-                                        setState(() => query.text = v),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (tab == 1) filters(),
-                            if (!ready && issue.isEmpty)
-                              const LinearProgressIndicator(),
-                            if (issue.isNotEmpty || ready && !allowed)
-                              ListTile(
-                                title: Text(
-                                  issue.isEmpty ? 'Enable reminders' : issue,
-                                ),
-                                onTap: () => refresh(ask: true),
-                                trailing: const Icon(
-                                  Icons.notifications_outlined,
-                                ),
-                              ),
-                            if (items.isEmpty && ready)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 32,
-                                ),
-                                child: Text(
-                                  tab == 0
-                                      ? 'No follow-ups due. Tap + to add an enquiry.'
-                                      : tab == 3
-                                      ? 'Tap + to add an enquiry, then select a client here.'
-                                      : tab == 4
-                                      ? 'Confirmed and completed work appears here.'
-                                      : 'No clients found.',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            if (wide && tab != 0)
-                              LayoutBuilder(
-                                builder: (_, box) => Wrap(
-                                  spacing: 14,
-                                  children: [
-                                    for (final t in items)
-                                      SizedBox(
-                                        width: box.maxWidth >= 760
-                                            ? (box.maxWidth - 14) / 2
-                                            : box.maxWidth,
-                                        child: clientCard(t, now),
-                                      ),
-                                  ],
-                                ),
-                              )
-                            else
-                              for (final t in items) clientCard(t, now),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            ListTile(
+              dense: true,
+              leading: BackButton(
+                onPressed: () async {
+                  final nav = Navigator.of(context);
+                  try {
+                    await widget.team?.call('logout');
+                  } catch (_) {}
+                  if (mounted) nav.pop();
+                },
               ),
+              subtitle: cloud == null ? null : Text(syncStatus),
+              title: Text(widget.team?.brand ?? 'Demo · changes are temporary'),
+              trailing: widget.team == null
+                  ? null
+                  : TextButton(
+                      onPressed: accounts,
+                      child: const Text('Dashboard'),
+                    ),
             ),
+            Expanded(child: body),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget clientCard(Task t, DateTime now) {
-    final lateTask = t.open && t.due.isBefore(now);
-    final visit = t.stage == Activity.visit;
-    final subtitle = tab == 0
-        ? '${t.stage.label} · ${lateTask && !DateUtils.isSameDay(t.due, now) ? stamp(t.due) : clockText(t.due)}'
-        : tab == 3 && t.area > 0
-        ? '${t.area} sq ft · ${rupees(t.area * (t.rate + t.labour))}'
-        : '${t.stage.label} · ${t.location}';
-    return Container(
-      margin: const EdgeInsets.only(top: 13),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        color: lateTask ? const Color(0xffffebe6) : Colors.white,
-        border: Border.all(
-          color: lateTask ? Colors.transparent : const Color(0xffdfe5e4),
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 5,
-          ),
-          onTap: () => edit(t),
-          leading: Icon(
-            lateTask
-                ? Icons.schedule
-                : visit
-                ? Icons.location_on_outlined
-                : Icons.person_outline,
-            color: lateTask ? Colors.red : teal,
-            size: 29,
-          ),
-          title: Text(
-            t.name,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(subtitle),
-              if (tab == 1)
-                Text(
-                  t.heat?.label ?? 'Unrated',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: switch (t.heat) {
-                      Heat.hot => const Color(0xffb73022),
-                      Heat.warm => const Color(0xff885000),
-                      Heat.cold => const Color(0xff20619c),
-                      null => Colors.blueGrey,
-                    },
-                  ),
-                ),
-            ],
-          ),
-          trailing: IconButton.filled(
-            onPressed: () =>
-                tab == 3 ? edit(t) : contact(context, t, map: visit),
-            tooltip: tab == 3
-                ? 'Open quotation'
-                : visit
-                ? 'Directions'
-                : 'Call',
-            style: IconButton.styleFrom(
-              backgroundColor: visit ? const Color(0xffe0f3ef) : teal,
-            ),
-            icon: Icon(
-              tab == 3
-                  ? Icons.description_outlined
-                  : visit
-                  ? Icons.near_me
-                  : Icons.phone,
-              color: visit ? teal : Colors.white,
-            ),
-          ),
         ),
       ),
     );
@@ -675,9 +511,9 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
 }
 
 const heading = TextStyle(
-  fontSize: 26,
-  fontWeight: FontWeight.w900,
-  letterSpacing: -.8,
+  fontSize: 22,
+  fontWeight: FontWeight.w700,
+  letterSpacing: -.6,
 );
 const week = [
   'Monday',
