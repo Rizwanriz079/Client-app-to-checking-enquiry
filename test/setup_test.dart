@@ -81,7 +81,7 @@ void main() {
     await t.enterText(find.byType(TextField), 'Sales Manager');
     await press(t, 'Edit');
     await press(t, 'Save role & continue');
-    expect(find.text('Step 5 of 5'), findsOneWidget);
+    expect(find.text('Employee email'), findsOneWidget);
     await t.enterText(find.byType(TextField).first, 'Test');
     await t.enterText(find.byType(TextField).last, 'staff@example.org');
     await press(t, 'Add employee');
@@ -128,3 +128,4 @@ void main() {
     expect(find.text('Manager'), findsNothing);
   });
 }
+

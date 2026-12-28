@@ -226,7 +226,7 @@ class _TeamSetupState extends State<TeamSetup> {
 
   void back() {
     if (busy) return;
-    if (step == 3) {
+    if (step == 3 || step == 5 && !widget.firstRun) {
       finish();
     } else {
       move(step == 5 && dept.isEmpty ? 3 : step - 1);
@@ -289,7 +289,11 @@ class _TeamSetupState extends State<TeamSetup> {
           saved = '$r saved for $dept.';
           return;
         }
-        move(5);
+        if (widget.departments && !widget.firstRun) {
+          finish();
+        } else {
+          move(5);
+        }
         return;
       }
       final selected = groups[dept]?[role];
@@ -309,6 +313,7 @@ class _TeamSetupState extends State<TeamSetup> {
       name.clear();
       email.clear();
       await team.load();
+      if (mounted) finish();
     } catch (e) {
       if (mounted) {
         error = saved.isNotEmpty
@@ -353,6 +358,7 @@ class _TeamSetupState extends State<TeamSetup> {
               child: AbsorbPointer(
                 absorbing: busy,
                 child: ListView(
+                  shrinkWrap: true,
                   key: ValueKey('$step-$saved'),
                   padding: const EdgeInsets.all(20),
                   children: [
@@ -362,11 +368,18 @@ class _TeamSetupState extends State<TeamSetup> {
                         child: Text(saved, style: type(15, color: teal)),
                       ),
                     if (step == 3) ...[
-                      setupHeader(
-                        3,
-                        'Departments',
-                        'Add departments for ${team.brand}. Choose one to set up roles.',
-                      ),
+                      if (!widget.firstRun)
+                        section(
+                          context,
+                          Icons.account_tree_outlined,
+                          'Choose a department',
+                        )
+                      else
+                        setupHeader(
+                          3,
+                          'Departments',
+                          'Add departments for ${team.brand}. Choose one to set up roles.',
+                        ),
                       input(department, 'New department name'),
                       OutlinedButton.icon(
                         onPressed: () => next(another: true),
@@ -380,7 +393,11 @@ class _TeamSetupState extends State<TeamSetup> {
                           elevation: 0,
                           child: ListTile(
                             title: Text(d),
-                            subtitle: Text('${groups[d]!.length} roles'),
+                            subtitle: Text(
+                              groups[d]!.length == 1
+                                  ? '1 role'
+                                  : '${groups[d]!.length} roles',
+                            ),
                             trailing: Icon(
                               dept == d
                                   ? Icons.check_circle
@@ -391,11 +408,18 @@ class _TeamSetupState extends State<TeamSetup> {
                           ),
                         ),
                     ] else if (step == 4) ...[
-                      setupHeader(
-                        4,
-                        'Roles in $dept',
-                        'Name a role and tick its permissions. Changes apply to new assignments.',
-                      ),
+                      if (!widget.firstRun)
+                        section(
+                          context,
+                          Icons.shield_outlined,
+                          'Roles in $dept',
+                        )
+                      else
+                        setupHeader(
+                          4,
+                          'Roles in $dept',
+                          'Name a role and tick its permissions. Changes apply to new assignments.',
+                        ),
                       if (groups[dept]!.isNotEmpty) ...[
                         Wrap(
                           spacing: 6,
@@ -427,60 +451,72 @@ class _TeamSetupState extends State<TeamSetup> {
                         label: const Text('Save & add another role'),
                       ),
                     ] else ...[
-                      setupHeader(
-                        5,
-                        'Employee details',
-                        'Choose a department and role. Share your company code from Settings after saving.',
-                      ),
-                      rolePicker(
-                        'Department',
-                        dept,
-                        groups.keys.where((d) => groups[d]!.isNotEmpty),
-                        (v) => setState(() => chooseDept(v)),
-                      ),
-                      if (dept.isNotEmpty)
-                        rolePicker(
-                          'Role',
-                          role,
-                          groups[dept]!.keys,
-                          (v) => setState(() => chooseRole(v)),
+                      if (widget.firstRun)
+                        setupHeader(
+                          5,
+                          'Employee details',
+                          'Select a role for your new employee.',
                         ),
-                      input(name, 'Employee name'),
-                      input(email, 'Employee email'),
-                      Text(
-                        rights.isEmpty
-                            ? 'Choose a saved role to see permissions.'
-                            : rights.map((k) => grants[k]).join(' · '),
-                      ),
+                      box(context, [
+                        section(
+                          context,
+                          Icons.badge_outlined,
+                          'Team assignment',
+                        ),
+                        rolePicker(
+                          'Department',
+                          dept,
+                          groups.keys.where((d) => groups[d]!.isNotEmpty),
+                          (v) => setState(() => chooseDept(v)),
+                        ),
+                        if (dept.isNotEmpty)
+                          rolePicker(
+                            'Role',
+                            role,
+                            groups[dept]!.keys,
+                            (v) => setState(() => chooseRole(v)),
+                          ),
+                        input(name, 'Employee name'),
+                        input(email, 'Employee email'),
+                        section(
+                          context,
+                          Icons.shield_outlined,
+                          'Role permissions',
+                        ),
+                        Text(
+                          rights.isEmpty
+                              ? 'Choose a saved role to see permissions.'
+                              : rights.map((k) => grants[k]).join(' · '),
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Employees choose a password on first sign-in with their work email.',
+                        ),
+                      ]),
                     ],
                     const SizedBox(height: 12),
                     if (error.isNotEmpty)
                       Text(error, style: const TextStyle(color: red)),
-                    if (busy) const LinearProgressIndicator(),
+
                     FilledButton(
                       onPressed: busy ? null : next,
-                      child: Text(
-                        ['Next', 'Save role & continue', 'Add employee'][step -
-                            3],
-                      ),
+                      child: busy
+                          ? spinner()
+                          : step == 4 && widget.departments && !widget.firstRun
+                          ? const Text('Save role')
+                          : Text(
+                              [
+                                'Next',
+                                'Save role & continue',
+                                'Add employee',
+                              ][step - 3],
+                            ),
                     ),
-                    if (step == 5 && dept.isNotEmpty)
+                    if (widget.firstRun && step < 5)
                       TextButton(
-                        onPressed: () {
-                          chooseRole('');
-                          move(4);
-                        },
-                        child: const Text('Add another role'),
+                        onPressed: finish,
+                        child: const Text('Set up team later'),
                       ),
-                    if (step == 5)
-                      TextButton(
-                        onPressed: () => move(3),
-                        child: const Text('Add department or role'),
-                      ),
-                    TextButton(
-                      onPressed: finish,
-                      child: Text(step == 5 ? 'Finish' : 'Set up team later'),
-                    ),
                   ],
                 ),
               ),

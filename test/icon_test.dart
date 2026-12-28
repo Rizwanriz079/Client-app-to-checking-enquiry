@@ -26,9 +26,11 @@ void main() {
       }
       expect(sent, ['Black', 'White', 'Teal', 'Atlantic', 'Terracotta']);
       expect(await Launcher.stored(), Launcher.automatic);
-      await tester.pumpWidget(const RidgeApp());
+      await tester.pumpWidget(const RidgeApp(preview: []));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('App icon'));
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('App icon'));
       await tester.pumpAndSettle();
       expect(find.text('Follow app theme'), findsOneWidget);
       await tester.tap(find.text('Black'));

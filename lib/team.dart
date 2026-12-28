@@ -126,6 +126,8 @@ class _AccountsState extends State<Accounts> {
   final fields = <String, TextEditingController>{};
   late String mode = team == null
       ? widget.start
+      : widget.start == 'catalogue' && team is CloudTeam && team!.can('view')
+      ? 'catalogue'
       : team!.admin && ['company', 'employees', 'access'].contains(widget.start)
       ? widget.start
       : 'dashboard';
@@ -174,7 +176,7 @@ class _AccountsState extends State<Accounts> {
     });
   }
 
-  bool quality = true, payments = false, voice = true;
+  bool quality = false, quotes = false, payments = false, voice = true;
   @override
   void initState() {
     super.initState();
@@ -269,7 +271,8 @@ class _AccountsState extends State<Accounts> {
       }
       if (m == 'company') {
         voice = data?['voice'] ?? true;
-        quality = data?['quality'] ?? true;
+        quality = data?['quality'] ?? false;
+        quotes = team is CloudTeam && (team as CloudTeam).quotes;
         payments = data?['payments'] ?? false;
       }
       for (final k in [
@@ -356,6 +359,7 @@ class _AccountsState extends State<Accounts> {
           entry.key: entry.value.text,
       'voice': voice,
       'payments': payments,
+      if (mode == 'company') 'quotations': quotes,
       'quality': quality,
     };
     if (team == null) {
@@ -367,16 +371,37 @@ class _AccountsState extends State<Accounts> {
           'Use the Supabase project URL and publishable key. Never enter a secret.',
         );
       }
-      final code = fields['code']?.text.trim().toLowerCase();
-      if (mode == 'join' && (code == null || code.length != 36)) {
-        throw Exception('Enter the company code from your Super Admin.');
-      }
+
       final t = CloudTeam(url, key);
       try {
-        await t.authenticate(mode, d);
-        if (mode == 'join' && t.state['cid'] != code) {
+        try {
+          await t.authenticate(mode, d);
+        } on ConfirmEmail {
+          if (!mounted) {
+            await t.db.dispose();
+            return;
+          }
+          if (!await verifyMail(context, t, d['login'] as String, false)) {
+            await t.db.dispose();
+            return;
+          }
+          t.state = await t.call(
+            mode == 'register' ? 'register' : 'join',
+            mode == 'register' ? d : null,
+          );
+        }
+        await t.readFlag();
+        final isAdmin =
+            t.admin ||
+            t.state['role'] == 'Admin' ||
+            staffTitle(t.state).toLowerCase() == 'admin';
+        if (mode != 'register' && isAdmin != (mode == 'login')) {
           await t.stop();
-          throw Exception('Check your company code.');
+          throw Exception(
+            isAdmin
+                ? 'Choose Admin to sign in.'
+                : 'Choose Employee to sign in.',
+          );
         }
       } catch (_) {
         await t.db.dispose();
@@ -415,6 +440,9 @@ class _AccountsState extends State<Accounts> {
         'rights': rights.toList(),
       });
       await team!.load();
+      if (mode == 'company' && team is CloudTeam) {
+        await (team as CloudTeam).saveFlag(quotes);
+      }
       if (mounted) {
         if (mode == 'permissions') {
           select(directory);
@@ -435,7 +463,8 @@ class _AccountsState extends State<Accounts> {
       'register': ownerStep ? 'Super Admin' : 'Register company',
       'employees': 'Employees',
       'access': 'Access control',
-      'join': 'Company access',
+      'join': 'Team sign in',
+      'catalogue': 'Roofing catalogue',
       'dashboard': 'My dashboard',
       'company': 'Company settings',
       'invite': 'Add employee',
@@ -454,14 +483,7 @@ class _AccountsState extends State<Accounts> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(title),
-          actions: [
-            if (t == null && !kIsWeb)
-              IconButton(
-                tooltip: 'App icon',
-                onPressed: () => chooseLauncher(context),
-                icon: const Icon(Icons.apps),
-              ),
-          ],
+
           automaticallyImplyLeading: false,
           leading: t == null && !ownerStep && mode == widget.start
               ? null
@@ -472,6 +494,7 @@ class _AccountsState extends State<Accounts> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 580),
               child: ListView(
+                shrinkWrap: t == null,
                 key: ValueKey('$mode-$ownerStep'),
                 padding: const EdgeInsets.all(20),
                 children: [
@@ -509,14 +532,43 @@ class _AccountsState extends State<Accounts> {
                             ? null
                             : () => select('permissions', u),
                       ),
+                  ] else if (mode == 'catalogue' && t is CloudTeam) ...[
+                    catalogue(t),
                   ] else if (t != null && mode == 'dashboard') ...[
                     Text(t.brand, style: heading),
                     Text("${t.state['name']} · ${staffTitle(t.state)}"),
                     const SizedBox(height: 16),
                     if (t.admin) AdminTools(t, redrawTeam),
+                    if (!t.admin)
+                      box(context, [
+                        section(context, Icons.insights, 'My sales'),
+                        Builder(
+                          builder: (_) {
+                            final own = (t.state['tasks'] as List).where(
+                              (a) => a['_owner'] == t.state['uid'],
+                            );
+                            final won = own
+                                .where(
+                                  (r) => [
+                                    'confirmed',
+                                    'roofing',
+                                    'quality',
+                                    'done',
+                                  ].contains(r['stage']),
+                                )
+                                .length;
+                            return Text(
+                              '${own.length} assigned   ·   $won confirmed or later',
+                            );
+                          },
+                        ),
+                      ]),
                     if (t is CloudTeam) operations(t),
                     for (final a in Activity.values)
-                      if (t.leads.any((v) => v.stage == a))
+                      if ((t is! CloudTeam ||
+                              ((t.quality || a != Activity.quality) &&
+                                  (t.quotes || a != Activity.quoted))) &&
+                          t.leads.any((v) => v.stage == a))
                         ListTile(
                           title: Text(a.label),
                           trailing: Text(
@@ -628,39 +680,52 @@ class _AccountsState extends State<Accounts> {
                               ? 'Use your own email to manage the company and team.'
                               : 'Enter your business contact information.',
                         )
-                      else
-                        Container(
-                          padding: const EdgeInsets.all(22),
-                          decoration: BoxDecoration(
-                            color: teal,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(
-                                Icons.roofing,
-                                color: Colors.white,
-                                size: 36,
-                              ),
-                              Text(
-                                mode == 'join'
-                                    ? 'Join your team'
-                                    : 'Welcome back',
-                                style: type(24, color: Colors.white),
-                              ),
-                              Text(
-                                mode == 'join'
-                                    ? 'Use your invitation email and company code.'
-                                    : 'Enter your Ridge team email and password.',
-                                style: type(15, color: Colors.white),
-                              ),
-                            ],
+                      else ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            'assets/kerala.png',
+                            height: 140,
+                            fit: BoxFit.cover,
                           ),
                         ),
-                      if (mode == 'join') ...[
-                        const SizedBox(height: 16),
-                        field('code', 'Company code'),
+                        const SizedBox(height: 22),
+                        Text('Ridge', style: type(30, weight: FontWeight.w700)),
+                        Text(
+                          'Sign in to your workspace',
+                          style: type(15, color: muted),
+                        ),
+                        const SizedBox(height: 18),
+                        box(context, [
+                          Row(
+                            children: [
+                              for (final m in ['login', 'join'])
+                                Expanded(
+                                  child: mode == m
+                                      ? FilledButton(
+                                          onPressed: () {},
+                                          child: Text(
+                                            m == 'login' ? 'Admin' : 'Employee',
+                                          ),
+                                        )
+                                      : TextButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () => select(m),
+                                          child: Text(
+                                            m == 'login' ? 'Admin' : 'Employee',
+                                          ),
+                                        ),
+                                ),
+                            ],
+                          ),
+                        ], pad: 5),
+                        Text(
+                          mode == 'login'
+                              ? 'For Super Admin and Admin accounts'
+                              : 'Use your work email. On your first visit, choose a password of at least 12 characters.',
+                          style: type(14, color: muted),
+                        ),
                       ],
                       const SizedBox(height: 12),
                     ],
@@ -695,6 +760,20 @@ class _AccountsState extends State<Accounts> {
                     ],
                     if (mode == 'company') ...[
                       field('commission', 'Freelancer commission % · optional'),
+                      section(context, Icons.tune, 'Workspace features'),
+                      SwitchListTile(
+                        title: const Text('Quotations'),
+                        subtitle: Text(
+                          (t?.state['profile'] as Map?)?.containsKey(
+                                    'quotations',
+                                  ) ==
+                                  true
+                              ? 'Enable quotes for your team.'
+                              : 'On this device until company sync is configured.',
+                        ),
+                        value: quotes,
+                        onChanged: (v) => setState(() => quotes = v),
+                      ),
                       SwitchListTile(
                         title: const Text('Payments'),
                         value: payments,
@@ -702,6 +781,9 @@ class _AccountsState extends State<Accounts> {
                       ),
                       SwitchListTile(
                         title: const Text('Quality checks'),
+                        subtitle: const Text(
+                          'Show the checklist during the Quality check activity.',
+                        ),
                         value: quality,
                         onChanged: (v) => setState(() => quality = v),
                       ),
@@ -733,27 +815,66 @@ class _AccountsState extends State<Accounts> {
                           : registering && !ownerStep
                           ? nextCompany
                           : () => run(submit),
-                      child: Text(
-                        mode == 'login'
-                            ? 'Sign in'
-                            : mode == 'register'
-                            ? (ownerStep ? 'Create Super Admin' : 'Next')
-                            : mode == 'join'
-                            ? 'Activate employee account'
-                            : 'Save',
-                      ),
+                      child: busy
+                          ? spinner()
+                          : Text(
+                              mode == 'login'
+                                  ? 'Sign in'
+                                  : mode == 'register'
+                                  ? (ownerStep ? 'Create Super Admin' : 'Next')
+                                  : mode == 'join'
+                                  ? 'Sign in'
+                                  : 'Save',
+                            ),
                     ),
                   ],
-                  if (t == null && !ownerStep && mode != 'join')
+                  if (registering && !ownerStep)
                     TextButton(
                       onPressed: busy ? null : () => select('join'),
-                      child: Text(
-                        registering
-                            ? 'I have a company code'
-                            : 'Activate employee account',
-                      ),
+                      child: const Text('Access my team'),
                     ),
-                  if (busy) const LinearProgressIndicator(),
+                  if (t == null && !registering)
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => run(() async {
+                              final mail = fields['login']!.text.trim();
+                              if (!validEmail(mail)) {
+                                throw Exception(
+                                  'Enter your login email first.',
+                                );
+                              }
+                              final client = CloudTeam(
+                                fields['url']!.text.trim(),
+                                fields['key']!.text.trim(),
+                              );
+                              try {
+                                await client.db.auth.resetPasswordForEmail(
+                                  mail,
+                                );
+                                if (!context.mounted) return;
+                                if (await verifyMail(
+                                      context,
+                                      client,
+                                      mail,
+                                      true,
+                                    ) &&
+                                    context.mounted) {
+                                  fields['password']?.clear();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Password updated. Sign in again.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                await client.db.dispose();
+                              }
+                            }),
+                      child: const Text('Forgot password?'),
+                    ),
                   if (error.isNotEmpty)
                     Text(error, style: const TextStyle(color: Colors.red)),
                 ],
@@ -790,7 +911,6 @@ class AdminTools extends StatelessWidget {
             ('add', 'Add employee', Icons.person_add_alt),
             ('roles', 'Departments & roles', Icons.account_tree_outlined),
             ('company', 'Company settings', Icons.business),
-            ('copy', 'Copy company code', Icons.copy),
           ])
             ListTile(
               leading: Icon(icon, color: teal),

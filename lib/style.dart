@@ -31,7 +31,47 @@ enum Look {
     );
     return base.copyWith(
       dividerColor: line,
-      appBarTheme: const AppBarTheme(surfaceTintColor: Colors.transparent),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: line),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          side: BorderSide(color: main.withValues(alpha: 0.35)),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: main,
+        titleTextStyle: const TextStyle(
+          color: ink,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        subtitleTextStyle: const TextStyle(
+          color: muted,
+          fontSize: 14,
+          height: 1.4,
+        ),
+      ),
+      appBarTheme: const AppBarTheme(
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),

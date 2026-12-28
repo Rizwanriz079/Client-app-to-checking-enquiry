@@ -122,6 +122,10 @@ void main() {
     expect(find.text('Shashidhar'), findsOneWidget);
     await tap('Quotes');
     await tap('Shashidhar');
+    await tester.ensureVisible(
+      find.text('₹2,12,500', skipOffstage: false).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('₹2,12,500'), findsOneWidget);
     await capture('Ridge-Edit');
     await tap('Preview quotation');

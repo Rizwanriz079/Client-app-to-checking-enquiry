@@ -433,6 +433,7 @@ class _QuotationState extends State<Quotation> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
             controller: scroll,
+            scrollCacheExtent: const rendering.ScrollCacheExtent.pixels(900),
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
             children: [
               if (step == 1)
@@ -500,6 +501,7 @@ class _QuotationState extends State<Quotation> {
                     : null,
               ),
               if (step == 0) ...[
+                section(context, Icons.receipt_long_outlined, 'Estimate type'),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -548,7 +550,8 @@ class _QuotationState extends State<Quotation> {
                       ),
                     ],
                   ),
-                if (widget.team != null)
+                if (widget.team != null) ...[
+                  section(context, Icons.roofing, 'Roofing product'),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
                     decoration: const InputDecoration(
@@ -576,6 +579,7 @@ class _QuotationState extends State<Quotation> {
                       opened = false;
                     }),
                   ),
+                ],
                 if (product.isNotEmpty) Text(product),
                 const SizedBox(height: 14),
                 input('WhatsApp number', phone, mobile: true),
@@ -585,15 +589,22 @@ class _QuotationState extends State<Quotation> {
                   style: TextStyle(fontSize: 12, color: Colors.black54),
                 ),
                 const SizedBox(height: 20),
+                section(context, Icons.straighten, 'Area & rates'),
                 input('Roof area · sq ft', area),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(child: input('Sheets · ₹/sq ft', sheets)),
-                    const SizedBox(width: 10),
-                    Expanded(child: input('Labour · ₹/sq ft', work)),
-                  ],
-                ),
+                if (MediaQuery.sizeOf(context).width < 380 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 17) ...[
+                  input('Sheets · ₹/sq ft', sheets),
+                  const SizedBox(height: 14),
+                  input('Labour · ₹/sq ft', work),
+                ] else
+                  Row(
+                    children: [
+                      Expanded(child: input('Sheets · ₹/sq ft', sheets)),
+                      const SizedBox(width: 10),
+                      Expanded(child: input('Labour · ₹/sq ft', work)),
+                    ],
+                  ),
                 if (detailed) ...[
                   for (final item in [
                     ('Sheet size · sq ft', size),
@@ -627,11 +638,14 @@ class _QuotationState extends State<Quotation> {
                   ('Company', company),
                   ('Note for customer', note),
                 ])
-                  TextField(
-                    controller: pair.$2,
-                    maxLines: null,
-                    decoration: InputDecoration(labelText: pair.$1),
-                    onChanged: (_) => setState(() => opened = false),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: TextField(
+                      controller: pair.$2,
+                      maxLines: null,
+                      decoration: InputDecoration(labelText: pair.$1),
+                      onChanged: (_) => setState(() => opened = false),
+                    ),
                   ),
                 const SizedBox(height: 24),
                 const Text(

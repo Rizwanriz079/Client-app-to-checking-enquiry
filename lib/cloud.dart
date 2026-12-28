@@ -40,6 +40,18 @@ class CloudTeam extends Team {
         ),
       );
   bool get voice => state['profile']['voice'] == true && can('voice');
+  bool localQuotes = false;
+  bool get quotes => state['profile']['quotations'] ?? localQuotes;
+  String get flag => 'ridge.quotes.${state["cid"]}';
+  Future<void> readFlag() async {
+    localQuotes = await SharedPreferencesAsync().getBool(flag) ?? false;
+  }
+
+  Future<void> saveFlag(bool v) async {
+    localQuotes = v;
+    await SharedPreferencesAsync().setBool(flag, v);
+  }
+
   bool get quality => state['profile']['quality'] == true;
   bool get billing => state['profile']['payments'] == true && can('finance');
   bool get manageProducts =>
@@ -78,23 +90,19 @@ class CloudTeam extends Team {
         (data['company'].trim().isEmpty || data['name'].trim().isEmpty)) {
       throw Exception('Company and Super Admin name required');
     }
-    if (mode == 'login') {
-      await db.auth.signInWithPassword(email: email, password: password);
-    } else {
+    {
       try {
         await db.auth.signInWithPassword(email: email, password: password);
       } on sb.AuthException catch (e) {
         if (e.code == 'email_not_confirmed') {
-          throw Exception('Verify your email, then return and try again.');
+          throw ConfirmEmail();
         }
-        if (e.code != 'invalid_credentials') {
+        if (e.code != 'invalid_credentials' || password.length < 12) {
           rethrow;
         }
         final response = await db.auth.signUp(email: email, password: password);
         if (response.session == null) {
-          throw Exception(
-            'Check your email for verification, then repeat this step. If already registered, check your password.',
-          );
+          throw ConfirmEmail();
         }
       }
     }

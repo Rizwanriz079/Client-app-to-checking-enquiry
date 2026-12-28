@@ -219,7 +219,11 @@ extension _Workspace on _AgendaState {
       top: false,
       child: Row(
         children: [
-          for (final d in pages.take(2)) action(d.$1, d.$2, d.$3),
+          for (final d
+              in pages
+                  .where((v) => v.$1 != 3 || cloud?.quotes != false)
+                  .take(2))
+            action(d.$1, d.$2, d.$3),
           if (widget.team?.can('create') ?? true)
             IconButton.filled(
               tooltip: 'New enquiry',
@@ -233,7 +237,11 @@ extension _Workspace on _AgendaState {
               onPressed: ready ? () => edit() : null,
               icon: const Icon(Icons.add, size: 26),
             ),
-          for (final d in pages.skip(2)) action(d.$1, d.$2, d.$3),
+          for (final d
+              in pages
+                  .where((v) => v.$1 != 3 || cloud?.quotes != false)
+                  .skip(2))
+            action(d.$1, d.$2, d.$3),
         ],
       ),
     ),
@@ -259,7 +267,9 @@ extension _Workspace on _AgendaState {
               ).copyWith(letterSpacing: 1.6),
             ),
           ),
-          for (final d in pages)
+          for (final d in pages.where(
+            (v) => v.$1 != 3 || cloud?.quotes != false,
+          ))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: ListTile(
@@ -389,7 +399,8 @@ extension _Workspace on _AgendaState {
                     for (final m in [
                       (open, 'Open leads'),
                       (follow, 'Follow-ups'),
-                      if (wide) (quotes, 'Quotes sent'),
+                      if (wide && cloud?.quotes != false)
+                        (quotes, 'Quotes sent'),
                     ])
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

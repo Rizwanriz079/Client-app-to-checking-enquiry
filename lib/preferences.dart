@@ -82,10 +82,49 @@ extension _Preferences on _AgendaState {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                       children: [
+                        if (widget.team != null)
+                          box(ctx, [
+                            ListTile(
+                              leading: const Icon(Icons.dashboard_outlined),
+                              title: const Text('My dashboard'),
+                              subtitle: Text(
+                                [
+                                  widget.team!.brand,
+                                  if (cloud != null) syncStatus,
+                                ].join(' · '),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () async {
+                                await accounts();
+                                if (ctx.mounted) update(() {});
+                              },
+                            ),
+                            if (cloud?.can('view') == true)
+                              ListTile(
+                                leading: const Icon(Icons.roofing),
+                                title: const Text('Roofing catalogue'),
+                                subtitle: Text(
+                                  cloud!.manageProducts
+                                      ? 'Add products and manage rates'
+                                      : 'View products',
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => Navigator.push(
+                                  ctx,
+                                  MaterialPageRoute(
+                                    builder: (_) => Accounts(
+                                      session: cloud,
+                                      start: 'catalogue',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ], pad: 0),
                         if (widget.team?.admin == true)
                           AdminTools(widget.team!, () {
                             if (mounted) {
                               tasks = widget.team!.leads;
+                              if (cloud?.quotes == false && tab == 3) tab = 1;
                               redraw();
                             }
                             if (ctx.mounted) update(() {});
@@ -177,17 +216,18 @@ extension _Preferences on _AgendaState {
                                 300,
                                 1440,
                               ]),
-                              choice('quoted', 'Quote sent', [
-                                60,
-                                240,
-                                300,
-                                780,
-                                1440,
-                                2160,
-                                2880,
-                                4320,
-                                10080,
-                              ]),
+                              if (cloud?.quotes != false)
+                                choice('quoted', 'Quote sent', [
+                                  60,
+                                  240,
+                                  300,
+                                  780,
+                                  1440,
+                                  2160,
+                                  2880,
+                                  4320,
+                                  10080,
+                                ]),
                             ],
                           ),
                         ),
@@ -214,7 +254,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ridge 1.7.0',
+                            'Ridge 1.9.0',
                             style: type(12, color: muted),
                           ),
                         ),

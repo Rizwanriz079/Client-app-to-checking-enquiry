@@ -9,10 +9,15 @@ import 'dart:js_interop';
 external bool _print(String value);
 Future<bool> printQuote(String text) async => _print(text);
 
-Future<(String, Uint8List)?> pickMedia(bool photo) async {
+Future<(String, Uint8List)?> pickMedia(
+  bool photo, {
+  bool catalogue = false,
+}) async {
   final input = web.HTMLInputElement()
     ..type = 'file'
-    ..accept = photo
+    ..accept = catalogue
+        ? 'application/pdf,image/jpeg,image/png,image/webp'
+        : photo
         ? 'image/png,image/webp,image/jpeg'
         : 'image/png,image/webp,image/jpeg,video/mp4';
   final result = Completer<web.File?>();
@@ -32,4 +37,9 @@ Future<(String, Uint8List)?> pickMedia(bool photo) async {
     throw Exception('Choose a file up to 20 MB');
   }
   return (file.type, (await file.arrayBuffer().toDart).toDart.asUint8List());
+}
+
+Future<(String, Uint8List, String)?> pickCatalogue() async {
+  final f = await pickMedia(true, catalogue: true);
+  return f == null ? null : (f.$1, f.$2, '');
 }

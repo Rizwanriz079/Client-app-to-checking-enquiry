@@ -43,7 +43,8 @@ class _EditorState extends State<Editor> {
     text: t?.extras['agreed']?.toString(),
   );
   late final checks = Data.from(t?.extras['checks'] ?? {});
-  bool get qcEnabled => widget.team?.quality ?? true;
+  bool get qcEnabled => widget.team?.quality ?? false;
+  bool get quoteEnabled => widget.team?.quotes ?? true;
   bool followed = false;
   int get minutes => hours != null
       ? hours! * 60
@@ -97,7 +98,9 @@ class _EditorState extends State<Editor> {
     if (date == null || !mounted) return;
     final clock = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.now(),
+      initialTime: TimeOfDay.fromDateTime(
+        custom ?? now.add(Duration(minutes: minutes)),
+      ),
     );
     if (clock != null && mounted) {
       setState(() {
@@ -109,6 +112,7 @@ class _EditorState extends State<Editor> {
           clock.minute,
         );
         hours = null;
+        error = '';
       });
     }
   }
@@ -202,6 +206,7 @@ class _EditorState extends State<Editor> {
     );
     final fields = Column(
       children: [
+        section(context, Icons.person_outline, 'Client details'),
         field(name, 'Client name'),
         field(phone, 'Phone'),
         field(site, 'Location'),
@@ -354,31 +359,34 @@ class _EditorState extends State<Editor> {
               ],
             ),
           const SizedBox(height: 15),
-          const Text('Expected work start'),
-          LeadWindows(
-            selected: heat,
-            choose: (h) => setState(() {
-              expected = null;
-              manualHeat = h;
-            }),
-          ),
-          TextButton(
-            onPressed: () async {
-              final date = await showDatePicker(
-                context: context,
-                firstDate: received,
-                lastDate: DateTime(2200),
-                initialDate: expected == null || expected!.isBefore(received)
-                    ? received
-                    : expected,
-              );
-              if (mounted && date != null) setState(() => expected = date);
-            },
-            child: Text(
-              expected == null ? 'Pick expected date' : fullDay(expected!),
+          box(context, [
+            section(context, Icons.event_outlined, 'Expected work start'),
+            LeadWindows(
+              selected: heat,
+              choose: (h) => setState(() {
+                expected = null;
+                manualHeat = h;
+              }),
             ),
-          ),
-          const SizedBox(height: 15),
+            TextButton(
+              onPressed: () async {
+                final date = await showDatePicker(
+                  context: context,
+                  firstDate: received,
+                  lastDate: DateTime(2200),
+                  initialDate: expected == null || expected!.isBefore(received)
+                      ? received
+                      : expected,
+                );
+                if (mounted && date != null) setState(() => expected = date);
+              },
+              child: Text(
+                expected == null ? 'Pick expected date' : fullDay(expected!),
+              ),
+            ),
+            const SizedBox(height: 15),
+          ], pad: 12),
+          section(context, Icons.event_note_outlined, 'Activity & follow-up'),
           DropdownButtonFormField<Activity>(
             isExpanded: true,
             initialValue: stage,
@@ -386,10 +394,17 @@ class _EditorState extends State<Editor> {
             items: [
               for (final a in Activity.values)
                 if ((a.hours > 0 || a == Activity.rejected || a == stage) &&
-                    (qcEnabled || a != Activity.quality || a == stage))
+                    (qcEnabled || a != Activity.quality || a == stage) &&
+                    (quoteEnabled || a != Activity.quoted || a == stage))
                   DropdownMenuItem(
                     value: a,
-                    child: Text(a.label, overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      (!qcEnabled && a == Activity.quality ||
+                              !quoteEnabled && a == Activity.quoted)
+                          ? 'Previous activity'
+                          : a.label,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
             ],
             onChanged: (a) => setState(() {
@@ -442,6 +457,7 @@ class _EditorState extends State<Editor> {
                           ),
                         ),
                         child: Wrap(
+                          spacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
@@ -460,7 +476,28 @@ class _EditorState extends State<Editor> {
                 ],
               ),
             ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final n in [1, 7])
+                  ActionChip(
+                    label: Text(
+                      n == 1 ? 'Tomorrow, 10 AM' : 'In a week, 10 AM',
+                    ),
+                    onPressed: () => setState(() {
+                      custom = DateTime(now.year, now.month, now.day + n, 10);
+                      hours = null;
+                      error = '';
+                    }),
+                  ),
+              ],
+            ),
             ListTile(
+              subtitle: Text(fullDay(when)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              tileColor: lookOf(context).soft,
               contentPadding: EdgeInsets.zero,
               onTap: pick,
               trailing: const Icon(Icons.edit_calendar_outlined),
@@ -490,25 +527,7 @@ class _EditorState extends State<Editor> {
               onChanged: (v) => setState(() => daily = v),
             ),
           ],
-          if (error.isNotEmpty)
-            Text(error, style: const TextStyle(color: Colors.red)),
-          FilledButton(
-            onPressed: save,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: Text(
-              stage.hours == 0
-                  ? 'Close enquiry'
-                  : t == null
-                  ? 'Save enquiry'
-                  : 'Save reminder',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-          ),
+
           if (t != null && t!.open && stage.hours > 0)
             OutlinedButton(
               onPressed: () {
@@ -553,8 +572,13 @@ class _EditorState extends State<Editor> {
                   ),
               ],
             ),
-          if (qcEnabled)
+          if (qcEnabled && stage == Activity.quality)
             ExpansionTile(
+              leading: const Icon(Icons.fact_check_outlined),
+              subtitle: Text(
+                '${checks.values.where((v) => v != null && v != "Pending").length} of 10 reviewed',
+              ),
+              childrenPadding: const EdgeInsets.symmetric(vertical: 14),
               title: const Text('Quality inspection'),
               children: [
                 for (final k in [
@@ -569,45 +593,57 @@ class _EditorState extends State<Editor> {
                   'Defects resolved',
                   'Customer handover',
                 ])
-                  DropdownButtonFormField<String>(
-                    initialValue: checks[k] ?? 'Pending',
-                    decoration: InputDecoration(labelText: k),
-                    items: [
-                      for (final v in ['Pending', 'Pass', 'Fail', 'N/A'])
-                        DropdownMenuItem(value: v, child: Text(v)),
-                    ],
-                    onChanged: (v) => setState(() => checks[k] = v),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(k, style: Theme.of(context).textTheme.titleSmall),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<String>(
+                          initialValue: checks[k] ?? 'Pending',
+                          isExpanded: true,
+                          items: [
+                            for (final v in ['Pending', 'Pass', 'Fail', 'N/A'])
+                              DropdownMenuItem(value: v, child: Text(v)),
+                          ],
+                          onChanged: (v) => setState(() => checks[k] = v),
+                        ),
+                      ],
+                    ),
                   ),
                 field(qc, 'Inspection notes / corrective work'),
               ],
             ),
           field(note, 'Activity note'),
-          ExpansionTile(
-            initiallyExpanded: widget.quote,
-            title: const Text('Quotation'),
-            children: [
-              field(area, 'Area · sq ft', number: true),
-              field(rate, 'Sheets · ₹ per sq ft', number: true),
-              field(labour, 'Installation · ₹ per sq ft', number: true),
-              if (value(area) > 0) ...[
-                SelectableText(estimate),
-                TextButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: estimate));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Estimate copied')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.copy),
-                  label: const Text('Copy estimate'),
-                ),
-              ] else
-                const Text('Enter the area to calculate an estimate.'),
-              const Text('Save above to keep your changes.'),
-            ],
-          ),
+          if (quoteEnabled)
+            ExpansionTile(
+              leading: const Icon(Icons.request_quote_outlined),
+              subtitle: const Text('Area, material and installation rates'),
+              initiallyExpanded: widget.quote || stage == Activity.quoted,
+              title: const Text('Quotation'),
+              children: [
+                field(area, 'Area · sq ft', number: true),
+                field(rate, 'Sheets · ₹ per sq ft', number: true),
+                field(labour, 'Installation · ₹ per sq ft', number: true),
+                if (value(area) > 0) ...[
+                  SelectableText(estimate),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: estimate));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Estimate copied')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copy estimate'),
+                  ),
+                ] else
+                  const Text('Enter the area to calculate an estimate.'),
+              ],
+            ),
           if (t != null)
             ExpansionTile(
               title: const Text('History'),
@@ -615,6 +651,26 @@ class _EditorState extends State<Editor> {
                 for (final line in t!.history) ListTile(title: Text(line)),
               ],
             ),
+          const SizedBox(height: 18),
+          if (error.isNotEmpty)
+            Text(error, style: const TextStyle(color: Colors.red)),
+          FilledButton(
+            onPressed: save,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: Text(
+              stage.hours == 0
+                  ? 'Close enquiry'
+                  : t == null
+                  ? 'Save enquiry'
+                  : 'Save reminder',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ),
         ],
       ),
     );
@@ -664,6 +720,12 @@ class LeadWindows extends StatelessWidget {
             size: 14,
             color: [red, Colors.orange, Colors.blue][h.index],
           ),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          selected: selected == h,
+          selectedTileColor: lookOf(context).soft,
           title: Text(h.label),
           subtitle: Text(h.window),
           trailing: choose == null

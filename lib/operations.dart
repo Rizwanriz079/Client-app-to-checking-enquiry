@@ -1,106 +1,68 @@
 part of 'main.dart';
 
 extension _Ops on _AccountsState {
-  Future<void> product(CloudTeam t, [Data? p]) async {
-    final inputs = {
-      for (final k in [
-        'name',
-        'category',
-        'colour',
-        'rate',
-        'labour',
-        'size',
-        'coverage',
-      ])
-        k: TextEditingController(text: p?[k]?.toString() ?? ''),
-    };
-    String? photo = p?['photo'];
-    bool waiting = false;
-    String issue = '';
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => AlertDialog(
-          title: const Text('Roofing product'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final pair in const {
-                  'name': 'Name',
-                  'category': 'Roof category',
-                  'colour': 'Colour',
-                  'rate': 'Sheets ₹ / sq ft',
-                  'labour': 'Labour ₹ / sq ft',
-                  'size': 'Sheet size · sq ft',
-                  'coverage': 'Coverage · sq ft',
-                }.entries)
-                  TextField(
-                    controller: inputs[pair.key],
-                    decoration: InputDecoration(labelText: pair.value),
-                  ),
-                TextButton(
-                  onPressed: waiting
-                      ? null
-                      : () async {
-                          update(() => waiting = true);
-                          try {
-                            photo = await t.upload('catalogue') ?? photo;
-                          } catch (e) {
-                            issue = e.toString();
-                          } finally {
-                            if (ctx.mounted) update(() => waiting = false);
-                          }
-                        },
-                  child: Text(photo == null ? 'Add photo' : 'Change photo'),
-                ),
-                Text(issue, style: const TextStyle(color: Colors.red)),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: waiting ? null : () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: waiting
-                  ? null
-                  : () async {
-                      update(() => waiting = true);
-                      try {
-                        final data = {
-                          for (final e in inputs.entries)
-                            e.key: e.value.text.trim(),
-                        };
-                        if (data.values.contains('')) {
-                          throw Exception('Complete the fields');
-                        }
-                        await t.call('product', {
-                          ...data,
-                          'photo': photo,
-                          'id': p?['id'],
-                        });
-                        await t.load();
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      } catch (e) {
-                        if (ctx.mounted) {
-                          update(() {
-                            issue = e.toString();
-                            waiting = false;
-                          });
-                        }
-                      }
-                    },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+  Future<bool> product(CloudTeam t, [Data? p]) async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProductPage(team: t, item: p),
       ),
     );
+    if (saved == true) await t.load();
     if (mounted) redrawTeam();
+    return saved == true;
   }
 
+  Widget catalogue(CloudTeam t) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      section(context, Icons.roofing, 'Products & pricing'),
+      if (t.manageProducts) ...[
+        OutlinedButton.icon(
+          icon: const Icon(Icons.upload_file),
+          onPressed: busy ? null : () => importCatalogue(t),
+          label: const Text('Import PDF or image'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  await product(t);
+                }),
+          child: const Text('Add product'),
+        ),
+        const SizedBox(height: 16),
+      ],
+      for (final p in t.state['products'])
+        Card(
+          child: ListTile(
+            title: Text("${p['name']} · ${p['colour']}"),
+            subtitle: Text("${p['category']} · ₹${p['rate']}/sq ft"),
+            onTap: t.manageProducts
+                ? () => run(() async {
+                    await product(t, p);
+                  })
+                : null,
+            leading: p['photo'] == null
+                ? null
+                : FutureBuilder<String>(
+                    future: t.mediaLink(p['photo']),
+                    builder: (_, s) => s.hasData
+                        ? Image.network(
+                            s.data!,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                const Icon(Icons.broken_image),
+                          )
+                        : const Icon(Icons.photo_outlined),
+                  ),
+          ),
+        ),
+    ],
+  );
   Widget operations(CloudTeam t) {
     final rows = List<Data>.from(t.state['tasks']);
     final staff = List<Data>.from(t.state['users']);
@@ -117,38 +79,7 @@ extension _Ops on _AccountsState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text("${t.state['department'] ?? ''} · ${t.state['email']}"),
-        ExpansionTile(
-          title: const Text('Roofing catalogue'),
-          initiallyExpanded: t.state['products'].isEmpty,
-          children: [
-            if (t.manageProducts)
-              OutlinedButton(
-                onPressed: () => product(t),
-                child: const Text('Add product'),
-              ),
-            for (final p in t.state['products'])
-              ListTile(
-                title: Text("${p['name']} · ${p['colour']}"),
-                subtitle: Text("${p['category']} · ₹${p['rate']}/sq ft"),
-                onTap: t.manageProducts ? () => product(t, p) : null,
-                leading: p['photo'] == null
-                    ? null
-                    : FutureBuilder<String>(
-                        future: t.mediaLink(p['photo']),
-                        builder: (_, s) => s.hasData
-                            ? Image.network(
-                                s.data!,
-                                width: 48,
-                                height: 48,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const Icon(Icons.broken_image),
-                              )
-                            : const Icon(Icons.photo_outlined),
-                      ),
-              ),
-          ],
-        ),
+
         ExpansionTile(
           title: const Text('Sales performance'),
           subtitle: const Text('Confirmed or later / assigned leads'),

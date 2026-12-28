@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' as rendering show ScrollCacheExtent;
 import 'dart:math' show Random;
 
 import 'package:supabase/supabase.dart' as sb;
@@ -24,6 +25,7 @@ import 'tasks.dart';
 part 'team.dart';
 part 'team_setup.dart';
 part 'cloud.dart';
+part 'forms.dart';
 part 'operations.dart';
 part 'editor.dart';
 part 'quotation.dart';
@@ -136,6 +138,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       cloud!.state = next;
       setState(() {
         tasks = cloud!.leads;
+        if (!cloud!.quotes && tab == 3) tab = 1;
         syncStatus = live ? 'Live' : 'Updated · retrying live';
       });
       if (tasks.any((t) => !old.contains(t.id))) {
@@ -328,7 +331,10 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       MaterialPageRoute(builder: (_) => Accounts(session: widget.team)),
     );
     if (mounted && widget.team != null) {
-      setState(() => tasks = widget.team!.leads);
+      setState(() {
+        tasks = widget.team!.leads;
+        if (cloud?.quotes == false && tab == 3) tab = 1;
+      });
     }
   }
 
@@ -354,7 +360,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       }
       return;
     }
-    if (tab == 3 && t != null) {
+    if (tab == 3 && t != null && cloud?.quotes != false) {
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
@@ -379,7 +385,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
         team: cloud,
         quote: tab == 3,
         rules: rules,
-        openQuote: t == null
+        openQuote: t == null || cloud?.quotes == false
             ? null
             : () {
                 quotation = true;
@@ -494,42 +500,17 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
         MediaQuery.sizeOf(context).width >= 980 &&
         MediaQuery.textScalerOf(context).scale(14) <= 18;
     final body = workspace(items, now, wide, count);
-    if (widget.team == null && widget.preview == null) return body;
-    if (widget.team == null && !widget.demo) return body;
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            ListTile(
-              dense: true,
-              leading: BackButton(
-                onPressed: () async {
-                  try {
-                    await widget.team?.call('logout');
-                  } catch (_) {}
-                  if (context.mounted) returnToLogin(context);
-                },
-              ),
-              subtitle: cloud == null ? null : Text(syncStatus),
-              title: Text(widget.team?.brand ?? 'Demo · changes are temporary'),
-              trailing: widget.team == null
-                  ? null
-                  : TextButton(
-                      onPressed: accounts,
-                      child: const Text('Dashboard'),
-                    ),
-            ),
-            Expanded(
-              child: widget.team?.can("view") == false
-                  ? const Center(
-                      child: Text("Contact your Super Admin for access."),
-                    )
-                  : body,
-            ),
-          ],
+    if (widget.team?.can("view") == false) {
+      return Scaffold(
+        body: Center(
+          child: TextButton(
+            onPressed: accounts,
+            child: const Text('My dashboard'),
+          ),
         ),
-      ),
-    );
+      );
+    }
+    return body;
   }
 }
 

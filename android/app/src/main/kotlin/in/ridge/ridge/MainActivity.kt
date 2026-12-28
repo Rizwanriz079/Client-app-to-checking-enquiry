@@ -46,7 +46,7 @@ class MainActivity : FlutterActivity() {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
-                        putExtra(Intent.EXTRA_MIME_TYPES, if (call.method=="photo") arrayOf("image/jpeg","image/png","image/webp") else arrayOf("image/jpeg","image/png","image/webp","video/mp4"))
+                        putExtra(Intent.EXTRA_MIME_TYPES, if(call.method=="catalogue") arrayOf("application/pdf","image/jpeg","image/png","image/webp") else if (call.method=="photo") arrayOf("image/jpeg","image/png","image/webp") else arrayOf("image/jpeg","image/png","image/webp","video/mp4"))
                     },6472)
                 } catch (e:Exception) {pick=null;result.error("picker","Cannot open picker",null)}
             }
@@ -86,7 +86,12 @@ class MainActivity : FlutterActivity() {
                             stream.write(buf,0,n)
                         }
                     }
-                    runOnUiThread {callback.success(mapOf("mime" to mime,"bytes" to stream.toByteArray()))}
+                    val text = if(mime=="application/pdf" && android.os.Build.VERSION.SDK_INT>=35) runCatching {
+                    android.graphics.pdf.PdfRenderer(contentResolver.openFileDescriptor(path,"r")!!).use { pdf ->
+                       (0 until minOf(pdf.pageCount,60)).joinToString("\n"){ i->pdf.openPage(i).use{ page->page.textContents.joinToString("\n"){it.text} } }
+                    }
+                    }.getOrDefault("") else ""
+                    runOnUiThread {callback.success(mapOf("mime" to mime,"bytes" to stream.toByteArray(),"text" to text))}
                 } catch(e:Exception) {runOnUiThread {callback.error("media","Choose a file up to 20 MB",null)}}
             }.start()
             return
