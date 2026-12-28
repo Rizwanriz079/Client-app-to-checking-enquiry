@@ -592,6 +592,13 @@ extension _Workspace on _AgendaState {
                 overflow: TextOverflow.ellipsis,
                 style: type(16, weight: FontWeight.w600),
               ),
+              if (t.category != null)
+                Text(
+                  t.categoryLabel,
+                  style: type(12, color: look.main),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               const SizedBox(height: 2),
               Text(
                 t.location.isNotEmpty

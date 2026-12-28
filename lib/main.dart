@@ -1,4 +1,5 @@
 import 'package:flutter/rendering.dart' as rendering show ScrollCacheExtent;
+
 import 'dart:math' show Random;
 
 import 'package:supabase/supabase.dart' as sb;
@@ -22,6 +23,7 @@ import 'package:flutter/services.dart';
 
 import 'alerts.dart';
 import 'tasks.dart';
+import 'lead_rules.dart';
 part 'team.dart';
 part 'team_setup.dart';
 part 'cloud.dart';
@@ -489,8 +491,9 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     final items = tab == 0
         ? due
         : (tab == 1 ? dated : tasks).where((t) {
-            final s = '${t.name} ${t.site} ${t.phone} ${t.project}'
-                .toLowerCase();
+            final s =
+                '${t.name} ${t.site} ${t.phone} ${t.project} ${t.categoryLabel}'
+                    .toLowerCase();
             return s.contains(query.text.trim().toLowerCase()) &&
                 (tab == 1 && (filter == null || t.heat == filter) ||
                     tab == 3 && (t.open || t.area > 0) ||

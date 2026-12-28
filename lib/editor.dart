@@ -25,17 +25,34 @@ class _EditorState extends State<Editor> {
   late final name = TextEditingController(text: t?.name),
       site = TextEditingController(text: t?.site);
   final note = TextEditingController();
-  late DateTime? expected = DateTime.tryParse(t?.extras['expectedStart'] ?? '');
-  late Heat? manualHeat = t?.heat;
-  Heat? get heat =>
-      expected == null ? manualHeat : Heat.forStart(received, expected!);
+  final durationText = TextEditingController();
+  late DateTime? picked = DateTime.tryParse(t?.extras['expectedStart'] ?? '');
+  DateTime? get expected => durationText.text.trim().isNotEmpty
+      ? remarkDate(durationText.text, received)
+      : picked ?? remarkDate(note.text, received);
+  Heat? get heat => expected == null
+      ? (durationText.text.trim().isEmpty ? t?.heat : null)
+      : Heat.forStart(received, expected!);
   late Activity stage = t?.stage ?? Activity.enquiry;
   late DateTime? custom = t?.due;
   int? hours;
   late bool daily = t?.repeat ?? true;
   String error = '';
   late DateTime received = t?.enquiryDate ?? DateTime.now();
-  late String source = t?.extras['source'] ?? 'Direct';
+  String? chosenSource;
+  Set<String> get matches => detectSources(note.text);
+  String get source =>
+      chosenSource ??
+      (t?.source != 'Direct' && t != null
+          ? t!.source
+          : matches.length == 1
+          ? matches.single
+          : 'Direct');
+  String? get group => leadGroup(source, t?.extras['b2b'] == true);
+  bool get ambiguous =>
+      chosenSource == null &&
+      (t?.source ?? 'Direct') == 'Direct' &&
+      matches.length > 1;
   late final referrer = TextEditingController(text: t?.extras['referrer']),
       gst = TextEditingController(text: t?.extras['gst']),
       qc = TextEditingController(text: t?.extras['qc']);
@@ -84,6 +101,7 @@ class _EditorState extends State<Editor> {
       c.dispose();
     }
     site.dispose();
+    durationText.dispose();
     note.dispose();
     super.dispose();
   }
@@ -139,6 +157,16 @@ class _EditorState extends State<Editor> {
       setState(() => error = "Check area and rates");
       return;
     }
+    if (durationText.text.trim().isNotEmpty && expected == null) {
+      setState(
+        () => error = 'Enter a duration such as 45 days or pick a date.',
+      );
+      return;
+    }
+    if (ambiguous) {
+      setState(() => error = 'Choose a source to confirm the category.');
+      return;
+    }
     final base = Task(
       widget.id,
       name.text.trim(),
@@ -151,6 +179,8 @@ class _EditorState extends State<Editor> {
         ...?t?.extras,
         'expectedStart': expected?.toIso8601String(),
         'source': source,
+        'category': group,
+        if (source == 'B2B') 'b2b': true,
         'agreed': agreed.text,
         'checks': checks,
         'referrer': referrer.text.trim(),
@@ -215,21 +245,19 @@ class _EditorState extends State<Editor> {
           title: Text('Source · $source'),
           children: [
             DropdownButtonFormField<String>(
+              key: ValueKey(source),
               initialValue: source,
               items: [
                 for (final v in [
                   'Direct',
-                  'Architect',
-                  'Engineer',
-                  'Dealer',
+                  ...groups.keys,
                   'Shop',
-                  'Freelancer',
                   'Interior designer',
                   'Other',
                 ])
                   DropdownMenuItem(value: v, child: Text(v)),
               ],
-              onChanged: (v) => setState(() => source = v!),
+              onChanged: (v) => setState(() => chosenSource = v!),
             ),
             field(referrer, 'Referred by / organisation'),
             field(gst, 'GSTIN (optional)'),
@@ -361,13 +389,23 @@ class _EditorState extends State<Editor> {
           const SizedBox(height: 15),
           box(context, [
             section(context, Icons.event_outlined, 'Expected work start'),
-            LeadWindows(
-              selected: heat,
-              choose: (h) => setState(() {
-                expected = null;
-                manualHeat = h;
-              }),
+            TextField(
+              controller: durationText,
+              onChanged: (_) => setState(() => picked = null),
+              decoration: const InputDecoration(
+                labelText: 'Start in',
+                hintText: '4 weeks or 45 days',
+                helperText: 'From the enquiry date. Or enter an activity note.',
+                helperMaxLines: 2,
+              ),
             ),
+            if (heat != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.circle, color: priority(heat)),
+                title: Text(heat!.label),
+                subtitle: Text(heat!.window),
+              ),
             TextButton(
               onPressed: () async {
                 final date = await showDatePicker(
@@ -378,7 +416,11 @@ class _EditorState extends State<Editor> {
                       ? received
                       : expected,
                 );
-                if (mounted && date != null) setState(() => expected = date);
+                if (mounted && date != null)
+                  setState(() {
+                    durationText.clear();
+                    picked = date;
+                  });
               },
               child: Text(
                 expected == null ? 'Pick expected date' : fullDay(expected!),
@@ -616,6 +658,27 @@ class _EditorState extends State<Editor> {
               ],
             ),
           field(note, 'Activity note'),
+          if (ambiguous)
+            Wrap(
+              spacing: 8,
+              children: [
+                const Text('Confirm the source'),
+                for (final v in matches)
+                  ActionChip(
+                    label: Text(v),
+                    onPressed: () => setState(() => chosenSource = v),
+                  ),
+              ],
+            )
+          else if (group != null || heat != null)
+            Wrap(
+              spacing: 8,
+              children: [
+                if (group != null)
+                  Chip(label: Text('Category $group · $source')),
+                if (heat != null) Chip(label: Text(heat!.label)),
+              ],
+            ),
           if (quoteEnabled)
             ExpansionTile(
               leading: const Icon(Icons.request_quote_outlined),

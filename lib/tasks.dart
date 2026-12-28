@@ -1,3 +1,5 @@
+import 'lead_rules.dart';
+
 enum Heat {
   hot('Hot'),
   warm('Warm'),
@@ -5,23 +7,15 @@ enum Heat {
 
   const Heat(this.label);
   String get window => switch (this) {
-    Heat.hot => 'Within 1 month',
-    Heat.warm => 'After 1 month, up to 2 months',
-    Heat.cold => 'After 2 months',
+    Heat.hot => 'Within 30 days',
+    Heat.warm => 'After 30 days, through 3 months',
+    Heat.cold => 'After 3 months',
   };
   static Heat forStart(DateTime from, DateTime expected) {
-    DateTime limit(int n) {
-      final last = DateTime(from.year, from.month + n + 1, 0).day;
-      return DateTime(
-        from.year,
-        from.month + n,
-        from.day > last ? last : from.day,
-      );
-    }
-
     final day = DateTime(expected.year, expected.month, expected.day);
-    if (!day.isAfter(limit(1))) return Heat.hot;
-    if (!day.isAfter(limit(2))) return Heat.warm;
+    if (!day.isAfter(DateTime(from.year, from.month, from.day + dayCutoff)))
+      return Heat.hot;
+    if (!day.isAfter(monthLimit(from, monthCutoff))) return Heat.warm;
     return Heat.cold;
   }
 
@@ -58,6 +52,18 @@ class Task {
       stage == Activity.quality;
   String get location => [site, project].where((s) => s.isNotEmpty).join(' · ');
   final Heat? heat;
+  String get source => extras['source'] ?? 'Direct';
+  String? get category => leadGroup(source, extras['b2b'] == true);
+  String get categoryLabel => category == null
+      ? source
+      : 'Category $category · ${source == "Direct" ? "B2B" : source}';
+  static Heat? readHeat(Map<String, dynamic> m) {
+    final start = DateTime.tryParse(m['extras']?['expectedStart'] ?? '');
+    final from = DateTime.tryParse(m['received'] ?? '');
+    if (start != null && from != null) return Heat.forStart(from, start);
+    return Heat.values.where((h) => h.name == m['heat']).firstOrNull;
+  }
+
   final Activity stage;
   final DateTime due;
   final DateTime? received, followed;
@@ -149,7 +155,7 @@ class Task {
     extras: Map<String, dynamic>.from(m['extras'] ?? {}),
     received: DateTime.tryParse(m['received'] ?? ''),
     followed: DateTime.tryParse(m['followed'] ?? ''),
-    heat: Heat.values.where((h) => h.name == m['heat']).firstOrNull,
+    heat: readHeat(m),
     phone: m['phone'] ?? '',
     project: m['project'] ?? '',
     area: (m['area'] ?? 0).toDouble(),

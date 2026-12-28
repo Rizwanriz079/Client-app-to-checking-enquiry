@@ -65,6 +65,7 @@ extension _Ops on _AccountsState {
   );
   Widget operations(CloudTeam t) {
     final rows = List<Data>.from(t.state['tasks']);
+    final leads = t.leads;
     final staff = List<Data>.from(t.state['users']);
     final orders = rows
         .where(
@@ -80,6 +81,7 @@ extension _Ops on _AccountsState {
       children: [
         Text("${t.state['department'] ?? ''} · ${t.state['email']}"),
 
+        LeadCategoryReport(leads),
         ExpansionTile(
           title: const Text('Sales performance'),
           subtitle: const Text('Confirmed or later / assigned leads'),
@@ -248,4 +250,43 @@ extension _Ops on _AccountsState {
       ],
     );
   }
+}
+
+class LeadCategoryReport extends StatelessWidget {
+  final List<Task> leads;
+  const LeadCategoryReport(this.leads, {super.key});
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    title: const Text('Lead category report'),
+    subtitle: Text('${leads.length} visible enquiries'),
+    children: [
+      for (final group in <String?>['A', 'B', null])
+        Builder(
+          builder: (_) {
+            final list = leads.where((r) => r.category == group).toList();
+            return ExpansionTile(
+              title: Text(
+                '${group == null ? "Unclassified" : "Category $group"} · ${list.length}',
+              ),
+              subtitle: Text(
+                [
+                  for (final h in Heat.values)
+                    '${h.label} ${list.where((r) => r.heat == h).length}',
+                  'Unrated ${list.where((r) => r.heat == null).length}',
+                ].join(' · '),
+              ),
+              children: [
+                for (final r in list)
+                  ListTile(
+                    title: Text(r.name),
+                    subtitle: Text(
+                      '${r.categoryLabel} · ${r.heat?.label ?? "Unrated"}',
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+    ],
+  );
 }
