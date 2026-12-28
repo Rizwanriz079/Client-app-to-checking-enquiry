@@ -64,8 +64,9 @@ extension _Ops on _AccountsState {
     ],
   );
   Widget operations(CloudTeam t) {
-    final rows = List<Data>.from(t.state['tasks']);
-    final leads = t.leads;
+    final leads = reportLeads(t, reportPeriod);
+    final ids = leads.map((t) => t.id).toSet();
+    final rows = t.activeRows.where((r) => ids.contains(r['id'])).toList();
     final staff = List<Data>.from(t.state['users']);
     final orders = rows
         .where(
@@ -79,31 +80,60 @@ extension _Ops on _AccountsState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text("${t.state['department'] ?? ''} · ${t.state['email']}"),
-
-        LeadCategoryReport(leads),
-        ExpansionTile(
-          title: const Text('Sales performance'),
-          subtitle: const Text('Confirmed or later / assigned leads'),
-          children: [
-            for (final u in staff)
-              Builder(
-                builder: (_) {
-                  final all = rows.where((v) => v['_owner'] == u['id']).length;
-                  final won = orders
-                      .where((v) => v['_owner'] == u['id'])
-                      .length;
-                  return ListTile(
-                    title: Text(u['name']),
-                    subtitle: LinearProgressIndicator(
-                      value: all == 0 ? 0 : won / all,
+        if (!t.admin) ...[
+          LeadCategoryReport(leads),
+          ExpansionTile(
+            title: const Text('Sales performance'),
+            subtitle: const Text('Confirmed or later / assigned leads'),
+            children: [
+              for (final u in staff)
+                Builder(
+                  builder: (_) {
+                    final all = rows
+                        .where((v) => v['_owner'] == u['id'])
+                        .length;
+                    final won = orders
+                        .where((v) => v['_owner'] == u['id'])
+                        .length;
+                    return ListTile(
+                      title: Text(u['name']),
+                      subtitle: LinearProgressIndicator(
+                        value: all == 0 ? 0 : won / all,
+                      ),
+                      trailing: Text('$won / $all'),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+        if (t.billing)
+          Builder(
+            builder: (_) {
+              final balances = <Data, double>{};
+              for (final r in orders) {
+                if (r['_agreed'] is! num) continue;
+                final paid = (t.state['payments'] as List)
+                    .where((p) => p['lead_id'] == r['id'])
+                    .fold<double>(0, (v, p) => v + (p['amount'] as num));
+                final due = (r['_agreed'] as num).toDouble() - paid;
+                if (due > 0) balances[r] = due;
+              }
+              return ExpansionTile(
+                title: const Text('Payments due'),
+                subtitle: Text(
+                  '${rupees(balances.values.fold<double>(0, (a, b) => a + b))} · Agreed amounts only',
+                ),
+                children: [
+                  for (final e in balances.entries)
+                    ListTile(
+                      title: Text(e.key['name']),
+                      trailing: Text(rupees(e.value)),
                     ),
-                    trailing: Text('$won / $all'),
-                  );
-                },
-              ),
-          ],
-        ),
+                ],
+              );
+            },
+          ),
         if (t.state['profile']['commission'] != null && t.can('finance'))
           ExpansionTile(
             title: const Text('Freelancer commission'),
@@ -246,7 +276,6 @@ extension _Ops on _AccountsState {
               ),
           ],
         ),
-        const Text('Pipeline', style: heading),
       ],
     );
   }

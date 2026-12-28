@@ -5,12 +5,14 @@ class Editor extends StatefulWidget {
   final Task? task;
   final int id;
   final bool quote;
+  final bool allowArchive;
   final Rules? rules;
   final VoidCallback? openQuote;
   const Editor({
     super.key,
     this.team,
     this.quote = false,
+    this.allowArchive = false,
     this.rules,
     this.openQuote,
     this.task,
@@ -796,10 +798,52 @@ class _EditorState extends State<Editor> {
                   ? 'Close enquiry'
                   : t == null
                   ? 'Save enquiry'
-                  : 'Save reminder',
+                  : 'Save changes',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),
+          if (t != null && widget.allowArchive)
+            TextButton.icon(
+              icon: const Icon(Icons.delete_outline, color: red),
+              label: const Text(
+                'Move to deleted records',
+                style: TextStyle(color: red),
+              ),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (c) => AlertDialog(
+                    title: Text('Remove ${t!.name}?'),
+                    content: const Text(
+                      'Restore it later from Leads → Deleted records. Unsaved changes will be discarded.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(c, true),
+                        child: const Text('Move to bin'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true && mounted)
+                  Navigator.pop(
+                    context,
+                    Task.read({
+                      ...t!.toJson(),
+                      'extras': {
+                        ...t!.extras,
+                        'removedAt': DateTime.now().toUtc().toIso8601String(),
+                        'removedBy':
+                            widget.team?.state['name'] ?? 'Super Admin',
+                      },
+                    }),
+                  );
+              },
+            ),
         ],
       ),
     );

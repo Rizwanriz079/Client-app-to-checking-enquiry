@@ -6,7 +6,7 @@ const ink = Color(0xff172538),
     red = Color(0xffbf323e);
 
 enum Look {
-  lagoon('Lagoon', teal, Color(0xff073f40), Color(0xfff2f7f6)),
+  lagoon('Lagoon', teal, Color(0xff073f40), Color(0xfffaf7f1)),
   ocean('Atlantic', Color(0xff2856b9), Color(0xff142e63), Color(0xfff3f6fd)),
   clay('Terracotta', Color(0xffa2422a), Color(0xff512e29), Color(0xfffaf5f1));
 
@@ -160,11 +160,11 @@ class _RidgeAppState extends State<RidgeApp> {
   Widget build(BuildContext context) => MaterialApp(
     scaffoldMessengerKey: messenger,
     debugShowCheckedModeBanner: false,
-    title: 'Ridge',
+    title: 'Ashcrest Roofings',
     theme: current.theme,
     themeAnimationDuration: Duration.zero,
     home: widget.preview == null
-        ? const Setup()
+        ? const AshSplash()
         : Agenda(preview: widget.preview),
   );
 }

@@ -39,6 +39,7 @@ part 'style.dart';
 part 'launcher.dart';
 part 'workspace.dart';
 part 'preferences.dart';
+part 'ashcrest.dart';
 
 const teal = Color(0xff00665f);
 String stamp(DateTime d) =>
@@ -332,13 +333,34 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   Future<void> accounts() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => Accounts(session: widget.team)),
+      MaterialPageRoute(
+        builder: (_) => Accounts(
+          session: widget.team,
+          openRecord: (t) async {
+            if (tab == 3) navigate(1);
+            await edit(t);
+          },
+        ),
+      ),
     );
     if (mounted && widget.team != null) {
       setState(() {
         tasks = widget.team!.leads;
         if (cloud?.quotes == false && tab == 3) tab = 1;
       });
+    }
+  }
+
+  Future<void> bin() async {
+    final t = widget.team;
+    if (t == null || !t.admin) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => RecyclePage(t)),
+    );
+    if (mounted) {
+      setState(() => tasks = t.leads);
+      await refresh();
     }
   }
 
@@ -396,6 +418,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
                 Navigator.pop(context);
               },
         task: t,
+        allowArchive: team?.admin == true,
         id:
             t?.id ??
             (team != null
@@ -446,7 +469,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     }
     if (!mounted) return false;
     setState(() {
-      tasks = cloud?.leads ?? list;
+      tasks = widget.team?.leads ?? list;
       if (period != null && !dated.contains(next)) period = null;
       filter = null;
       if (!next.open) {
@@ -508,10 +531,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     if (widget.team?.can("view") == false) {
       return Scaffold(
         body: Center(
-          child: TextButton(
-            onPressed: accounts,
-            child: const Text('My dashboard'),
-          ),
+          child: TextButton(onPressed: accounts, child: const Text('Account')),
         ),
       );
     }

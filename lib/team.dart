@@ -15,7 +15,30 @@ class Team {
   bool can(String right) => state['rights'].contains(right);
   bool get admin => state['role'] == 'Super Admin';
   String get brand => state['profile']['company'];
-  List<Task> get leads => [for (final row in state['tasks']) Task.read(row)];
+  List<Data> get activeRows =>
+      List<Data>.from(state['tasks'])
+          .where((r) => r['extras']?['removedAt'] == null)
+          .toList();
+  List<Data> get archivedRows => admin
+      ? List<Data>.from(state['tasks'])
+            .where((r) => r['extras']?['removedAt'] is String)
+            .toList()
+      : [];
+  List<Task> get leads => activeRows.map(Task.read).toList();
+  Future<void> recover(Data r, bool purge) async {
+    if (!admin || !archivedRows.any((x) => identical(r, x)))
+      throw StateError('Refresh records');
+    if (purge) {
+      await call('delete', {'id': r['id'], '_rev': r['_rev']});
+      state['tasks'].removeWhere((x) => x['id'] == r['id']);
+    } else {
+      final clean = Data.from(r['extras'])
+        ..remove('removedAt')
+        ..remove('removedBy');
+      await save(Task.read({...r, 'extras': clean}), restoring: true);
+    }
+  }
+
   Future<Data> call(String path, [Data? body]) async {
     final uri = Uri.parse('$url/api/$path');
     if (uri.scheme != 'https' &&
@@ -45,10 +68,14 @@ class Team {
     state = await call('state');
   }
 
-  Future<void> save(Task t) async {
+  Future<void> save(Task t, {bool restoring = false}) async {
     final old = (state['tasks'] as List)
         .where((x) => x['id'] == t.id)
         .firstOrNull;
+    final removed = old?['extras']?['removedAt'] != null;
+    if (removed != restoring ||
+        (restoring || t.extras['removedAt'] != null) && !admin)
+      throw StateError('Record unavailable');
     final data = t.toJson();
     final saved = await call('save', {...data, '_rev': old?['_rev'] ?? 0});
     state['tasks'].removeWhere((x) => x['id'] == t.id);
@@ -116,16 +143,25 @@ List<Task> sampleLeads() {
 class Accounts extends StatefulWidget {
   final Team? session;
   final String start;
-  const Accounts({super.key, this.session, this.start = 'login'});
+  final Future<void> Function(Task)? openRecord;
+  const Accounts({
+    super.key,
+    this.openRecord,
+    this.session,
+    this.start = 'login',
+  });
   @override
   State<Accounts> createState() => _AccountsState();
 }
 
 class _AccountsState extends State<Accounts> {
+  DateTimeRange? reportPeriod;
   Team? get team => widget.session;
   final fields = <String, TextEditingController>{};
   late String mode = team == null
       ? widget.start
+      : widget.start == 'data'
+      ? 'data'
       : widget.start == 'catalogue' && team is CloudTeam && team!.can('view')
       ? 'catalogue'
       : team!.admin && ['company', 'employees', 'access'].contains(widget.start)
@@ -467,7 +503,8 @@ class _AccountsState extends State<Accounts> {
       'access': 'Access control',
       'join': 'Team sign in',
       'catalogue': 'Roofing catalogue',
-      'dashboard': 'My dashboard',
+      'dashboard': t?.admin == true ? 'Company dashboard' : 'Sales dashboard',
+      'data': 'Data tools',
       'company': 'Company settings',
       'invite': 'Add employee',
       'permissions': 'Access control',
@@ -543,16 +580,24 @@ class _AccountsState extends State<Accounts> {
                   ] else if (mode == 'catalogue' && t is CloudTeam) ...[
                     catalogue(t),
                   ] else if (t != null && mode == 'dashboard') ...[
-                    Text(t.brand, style: heading),
-                    Text("${t.state['name']} · ${staffTitle(t.state)}"),
-                    const SizedBox(height: 16),
-                    if (t.admin) AdminTools(t, redrawTeam),
+                    if (t.admin)
+                      CompanyReport(
+                        t,
+                        (task) async {
+                          if (widget.openRecord != null) {
+                            await widget.openRecord!(task);
+                            if (mounted) redrawTeam();
+                          }
+                        },
+                        (v) => setState(() => reportPeriod = v),
+                        reportPeriod,
+                      ),
                     if (!t.admin)
                       box(context, [
                         section(context, Icons.insights, 'My sales'),
                         Builder(
                           builder: (_) {
-                            final own = (t.state['tasks'] as List).where(
+                            final own = t.activeRows.where(
                               (a) => a['_owner'] == t.state['uid'],
                             );
                             final won = own
@@ -572,41 +617,34 @@ class _AccountsState extends State<Accounts> {
                         ),
                       ]),
                     if (t is CloudTeam) operations(t),
-                    for (final a in Activity.values)
-                      if ((t is! CloudTeam ||
-                              ((t.quality || a != Activity.quality) &&
-                                  (t.quotes || a != Activity.quoted))) &&
-                          t.leads.any((v) => v.stage == a))
-                        ListTile(
-                          title: Text(a.label),
-                          trailing: Text(
-                            '${t.leads.where((v) => v.stage == a).length}',
-                          ),
-                        ),
                     OutlinedButton(
                       onPressed: () => run(() async {
                         await t.load();
-                        if (context.mounted) Navigator.pop(context);
+                        if (mounted) redrawTeam();
                       }),
                       child: const Text('Refresh records'),
                     ),
+                  ] else if (t != null && mode == 'data') ...[
                     if (t.can('export'))
-                      TextButton(
+                      FilledButton(
                         onPressed: () => run(() async {
                           final data = await t.call('export');
-                          await Clipboard.setData(
-                            ClipboardData(text: jsonEncode(data)),
-                          );
-                          if (mounted) {
-                            setState(
-                              () => error = 'Records copied as JSON. Clear the clipboard after use.',
-                            );
-                          }
+                          if (mounted) await jsonView(context, data, true);
                         }),
-                        child: const Text('Copy JSON export'),
+                        child: const Text('View & copy JSON'),
                       ),
                     if (t.can('import') && t.can('create')) ...[
-                      field('batch', 'Import Ridge JSON · new IDs only'),
+                      field('batch', 'Paste JSON · new IDs only'),
+                      TextButton(
+                        onPressed: () => run(() async {
+                          await jsonView(
+                            context,
+                            jsonDecode(fields['batch']!.text),
+                            false,
+                          );
+                        }),
+                        child: const Text('Preview records'),
+                      ),
                       OutlinedButton(
                         onPressed: () => run(() async {
                           final rows =
@@ -623,59 +661,6 @@ class _AccountsState extends State<Accounts> {
                         child: const Text('Import new records'),
                       ),
                     ],
-                    if (t.can('delete'))
-                      ExpansionTile(
-                        title: const Text('Delete records'),
-                        children: [
-                          for (final r in t.state['tasks'])
-                            ListTile(
-                              title: Text(r['name']),
-                              trailing: const Icon(Icons.delete_outline),
-                              onTap: () => run(() async {
-                                if (await showDialog<bool>(
-                                      context: context,
-                                      builder: (c) => AlertDialog(
-                                        title: Text("Delete ${r['name']}?"),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.pop(c, false),
-                                            child: const Text('Cancel'),
-                                          ),
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.pop(c, true),
-                                            child: const Text(
-                                              'Delete permanently',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ) ==
-                                    true) {
-                                  await t.call('delete', {
-                                    'id': r['id'],
-                                    '_rev': r['_rev'],
-                                  });
-                                  await t.load();
-                                }
-                              }),
-                            ),
-                        ],
-                      ),
-                    TextButton(
-                      onPressed: () => run(() async {
-                        try {
-                          await t.call('logout');
-                        } finally {
-                          t.token = '';
-                          if (context.mounted) {
-                            returnToLogin(context);
-                          }
-                        }
-                      }),
-                      child: const Text('Sign out'),
-                    ),
                   ] else ...[
                     if (t == null) ...[
                       if (registering)
@@ -698,7 +683,18 @@ class _AccountsState extends State<Accounts> {
                           ),
                         ),
                         const SizedBox(height: 22),
-                        Text('Ridge', style: type(30, weight: FontWeight.w700)),
+                        Row(
+                          children: [
+                            const AshMark(42),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Ashcrest Roofings',
+                                style: type(22, weight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
                         Text(
                           'Sign in to your workspace',
                           style: type(15, color: muted),

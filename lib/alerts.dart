@@ -100,7 +100,7 @@ class Reminders {
 
   Future<void> test() => plugin.show(
     id: 1,
-    title: 'Ridge · Sound test',
+    title: 'Ashcrest Roofings · Sound test',
     body: 'One reminder, two notes',
     notificationDetails: details(),
   );

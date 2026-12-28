@@ -4,7 +4,7 @@ const pages = [
   (0, 'Today', Icons.calendar_today_outlined),
   (1, 'Leads', Icons.people_alt_outlined),
   (3, 'Quotes', Icons.description_outlined),
-  (4, 'Jobs', Icons.work_outline),
+  (4, 'Works', Icons.work_outline),
 ];
 String brief(DateTime d) => '${d.day} ${months[d.month - 1]}';
 Color priority(Heat? h) => switch (h) {
@@ -174,16 +174,12 @@ extension _Workspace on _AgendaState {
   Widget brand({bool inverse = false}) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(
-        Icons.roofing_rounded,
-        size: 31,
-        color: inverse ? Colors.white : look.main,
-      ),
-      const SizedBox(width: 5),
+      const AshMark(36),
+      const SizedBox(width: 8),
       Text(
-        'Ridge',
+        'Ashcrest Roofings',
         style: type(
-          23,
+          18,
           color: inverse ? Colors.white : ink,
           weight: FontWeight.w700,
         ),
@@ -192,7 +188,22 @@ extension _Workspace on _AgendaState {
   );
   Widget action(int i, String name, IconData icon) => Expanded(
     child: InkWell(
-      onTap: () => i == 5 ? accounts() : navigate(i),
+      onTap: () async {
+        if (i != 5) {
+          navigate(i);
+          return;
+        }
+        final d = await showDatePicker(
+          context: context,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(2200),
+          initialDate: day,
+        );
+        if (mounted && d != null) {
+          navigate(0);
+          pickDate(d);
+        }
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(
@@ -235,7 +246,7 @@ extension _Workspace on _AgendaState {
             IconButton.filled(
               tooltip: 'New enquiry',
               style: IconButton.styleFrom(
-                backgroundColor: look.main,
+                backgroundColor: const Color(0xffd95610),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -245,7 +256,7 @@ extension _Workspace on _AgendaState {
               icon: const Icon(Icons.add, size: 26),
             ),
           if (cloud?.quotes == false)
-            action(5, 'Overview', Icons.insights_outlined),
+            action(5, 'Calendar', Icons.calendar_month_outlined),
           for (final d
               in pages
                   .where((v) => v.$1 != 3 || cloud?.quotes != false)
@@ -264,7 +275,10 @@ extension _Workspace on _AgendaState {
         children: [
           Padding(
             padding: const EdgeInsets.only(left: 14, bottom: 36),
-            child: brand(inverse: true),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: brand(inverse: true),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 0, 10),
@@ -325,6 +339,14 @@ extension _Workspace on _AgendaState {
                 : brand(),
           ),
         ),
+        if (widget.team != null)
+          IconButton(
+            tooltip: widget.team!.admin
+                ? 'Company dashboard'
+                : 'Sales dashboard',
+            onPressed: accounts,
+            icon: const Icon(Icons.bar_chart_rounded),
+          ),
         if (!wide)
           IconButton(
             tooltip: 'Settings',
@@ -667,7 +689,7 @@ extension _Workspace on _AgendaState {
   Widget timing(Task t, DateTime now) {
     if (tab == 3 && t.area > 0) {
       return Text(
-        rupees(t.area * (t.rate + t.labour)),
+        Estimate(t).detailed ? Estimate(t).range : Estimate(t).total,
         style: type(14, color: look.main),
       );
     }
@@ -754,7 +776,7 @@ extension _Workspace on _AgendaState {
   }
 
   Widget workspace(List<Task> items, DateTime now, bool wide, int count) {
-    final title = ['Follow-ups', 'Leads', '', 'Quotes', 'Jobs'][tab];
+    final title = ['Follow-ups', 'Leads', '', 'Quotes', 'Works'][tab];
     return Scaffold(
       bottomNavigationBar: wide ? null : bottom(),
       body: SafeArea(
@@ -793,6 +815,12 @@ extension _Workspace on _AgendaState {
                                     style: type(21, weight: FontWeight.w700),
                                   ),
                                 ),
+                                if (tab == 1 && widget.team?.admin == true)
+                                  IconButton(
+                                    onPressed: bin,
+                                    tooltip: 'Deleted records',
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
                                 if (tab == 0 && count > 0)
                                   tag('$count overdue', red),
                                 if (tab != 0 && wide)
@@ -847,7 +875,7 @@ extension _Workspace on _AgendaState {
                                               "No leads yet",
                                               "",
                                               "No quotes yet",
-                                              "No jobs yet",
+                                              "No works yet",
                                             ][tab],
                                       style: type(17, weight: FontWeight.w600),
                                     ),

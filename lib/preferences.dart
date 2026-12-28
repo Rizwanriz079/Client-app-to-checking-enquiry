@@ -85,20 +85,36 @@ extension _Preferences on _AgendaState {
                         if (widget.team != null)
                           box(ctx, [
                             ListTile(
-                              leading: const Icon(Icons.dashboard_outlined),
-                              title: const Text('My dashboard'),
+                              leading: const AshMark(38),
+                              title: Text(widget.team!.brand),
                               subtitle: Text(
-                                [
-                                  widget.team!.brand,
-                                  if (cloud != null) syncStatus,
-                                ].join(' · '),
+                                "${widget.team!.state['name']} · ${staffTitle(widget.team!.state)} · $syncStatus",
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () async {
-                                await accounts();
-                                if (ctx.mounted) update(() {});
-                              },
                             ),
+                            if (widget.team!.can('export') ||
+                                (widget.team!.can('import') &&
+                                    widget.team!.can('create')))
+                              ListTile(
+                                leading: const Icon(Icons.storage_outlined),
+                                title: const Text('Data tools'),
+                                subtitle: const Text('JSON preview & transfer'),
+                                onTap: () async {
+                                  await Navigator.push(
+                                    ctx,
+                                    MaterialPageRoute(
+                                      builder: (_) => Accounts(
+                                        session: widget.team,
+                                        start: 'data',
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) {
+                                    tasks = widget.team!.leads;
+                                    redraw();
+                                    await refresh();
+                                  }
+                                },
+                              ),
                             if (cloud?.can('view') == true)
                               ListTile(
                                 leading: const Icon(Icons.roofing),
@@ -120,6 +136,17 @@ extension _Preferences on _AgendaState {
                                 ),
                               ),
                           ], pad: 0),
+                        if (widget.team != null)
+                          TextButton(
+                            onPressed: () async {
+                              try {
+                                await widget.team!.call('logout');
+                              } finally {
+                                if (ctx.mounted) returnToLogin(ctx);
+                              }
+                            },
+                            child: const Text('Sign out'),
+                          ),
                         if (widget.team?.admin == true)
                           AdminTools(widget.team!, () {
                             if (mounted) {
@@ -254,7 +281,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ridge 1.13.0',
+                            'Ashcrest Roofings 1.14.0',
                             style: type(12, color: muted),
                           ),
                         ),

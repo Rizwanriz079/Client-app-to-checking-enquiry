@@ -4,9 +4,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="Ridge 1.13T"
+        android:label="Ashcrest Roofings"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/ashcrest_teal">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -28,7 +28,7 @@
         <activity-alias android:name="${applicationId}.RidgeTeal"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="Ridge 1.13T" android:icon="@mipmap/ic_launcher">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_teal">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -37,7 +37,7 @@
         <activity-alias android:name="${applicationId}.RidgeBlack"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ridge 1.13T" android:icon="@drawable/ridge_black">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_black">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -46,7 +46,7 @@
         <activity-alias android:name="${applicationId}.RidgeWhite"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ridge 1.13T" android:icon="@drawable/ridge_white">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_white">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -55,7 +55,7 @@
         <activity-alias android:name="${applicationId}.RidgeAtlantic"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ridge 1.13T" android:icon="@drawable/ridge_atlantic">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_atlantic">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -64,7 +64,7 @@
         <activity-alias android:name="${applicationId}.RidgeTerracotta"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ridge 1.13T" android:icon="@drawable/ridge_terracotta">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_terracotta">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

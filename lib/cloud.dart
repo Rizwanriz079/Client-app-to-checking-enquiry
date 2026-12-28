@@ -142,8 +142,8 @@ class CloudTeam extends Team {
   }
 
   @override
-  Future<void> save(Task t) async {
-    await super.save(t);
+  Future<void> save(Task t, {bool restoring = false}) async {
+    await super.save(t, restoring: restoring);
     try {
       await load();
     } catch (_) {

@@ -36,34 +36,29 @@ class _RoofMark extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     c.scale(s.width / 1254, s.height / 1254);
-    final r = Path()
-      ..moveTo(331, 515)
-      ..lineTo(560, 341)
-      ..lineTo(757, 497)
-      ..lineTo(888, 497)
-      ..cubicTo(950, 580, 900, 722, 780, 722)
-      ..lineTo(750, 722)
-      ..lineTo(902, 911)
-      ..lineTo(745, 911)
-      ..lineTo(599, 722)
-      ..lineTo(508, 722)
-      ..lineTo(508, 911)
-      ..lineTo(388, 911)
-      ..lineTo(388, 611)
-      ..lineTo(711, 611)
-      ..quadraticBezierTo(792, 611, 724, 562)
-      ..lineTo(560, 441)
-      ..lineTo(331, 610)
-      ..close();
-    c.drawPath(r, Paint()..color = white ? ink : Colors.white);
     c.drawPath(
       Path()
-        ..moveTo(560, 341)
-        ..lineTo(693, 341)
-        ..lineTo(888, 497)
-        ..lineTo(756, 497)
+        ..moveTo(191, 941)
+        ..lineTo(627, 305)
+        ..lineTo(1062, 941)
+        ..lineTo(938, 941)
+        ..lineTo(627, 484)
+        ..lineTo(315, 941)
         ..close(),
-      Paint()..color = const Color(0xfffa8b14),
+      Paint()..color = white ? ink : const Color(0xfffffbef),
+    );
+    c.drawPath(
+      Path()
+        ..moveTo(365, 865)
+        ..lineTo(414, 794)
+        ..lineTo(627, 609)
+        ..lineTo(840, 794)
+        ..lineTo(889, 865)
+        ..lineTo(796, 865)
+        ..lineTo(627, 725)
+        ..lineTo(458, 865)
+        ..close(),
+      Paint()..color = const Color(0xffef681a),
     );
   }
 
@@ -89,7 +84,7 @@ Future<void> chooseLauncher(BuildContext context) async {
             const Text('App icon', style: heading),
             const SizedBox(height: 6),
             const Text(
-              'Changes the Ridge icon on this device. Your home screen may take a moment to refresh.',
+              'Changes the Ashcrest Roofings icon on this device. Your home screen may take a moment to refresh.',
             ),
             const SizedBox(height: 12),
             for (final item in Launcher.values)
