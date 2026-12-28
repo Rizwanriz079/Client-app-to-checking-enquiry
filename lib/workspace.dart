@@ -192,13 +192,20 @@ extension _Workspace on _AgendaState {
   );
   Widget action(int i, String name, IconData icon) => Expanded(
     child: InkWell(
-      onTap: () => navigate(i),
+      onTap: () => i == 5 ? accounts() : navigate(i),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: i == tab ? look.main : muted, size: 22),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: i == tab ? look.soft : Colors.transparent,
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: Icon(icon, color: i == tab ? look.main : muted, size: 22),
+            ),
             const SizedBox(height: 4),
             Text(
               name,
@@ -237,6 +244,8 @@ extension _Workspace on _AgendaState {
               onPressed: ready ? () => edit() : null,
               icon: const Icon(Icons.add, size: 26),
             ),
+          if (cloud?.quotes == false)
+            action(5, 'Overview', Icons.insights_outlined),
           for (final d
               in pages
                   .where((v) => v.$1 != 3 || cloud?.quotes != false)
@@ -463,6 +472,7 @@ extension _Workspace on _AgendaState {
           ? null
           : query.text.isEmpty
           ? Mic(
+              team: cloud,
               onText: (v) {
                 query.text = v;
                 redraw();

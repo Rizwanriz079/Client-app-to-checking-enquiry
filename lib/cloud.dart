@@ -43,7 +43,17 @@ class CloudTeam extends Team {
   bool localQuotes = false;
   bool get quotes => state['profile']['quotations'] ?? localQuotes;
   String get flag => 'ridge.quotes.${state["cid"]}';
+  Data localConfig = {};
+  Data get config => Data.from(state['profile']['crm'] ?? localConfig);
+  Future<void> storeConfig(Data c) async {
+    localConfig = c;
+    await SharedPreferencesAsync().setString('$flag.crm', jsonEncode(c));
+  }
+
   Future<void> readFlag() async {
+    localConfig = Data.from(
+      jsonDecode(await SharedPreferencesAsync().getString('$flag.crm') ?? '{}'),
+    );
     localQuotes = await SharedPreferencesAsync().getBool(flag) ?? false;
   }
 

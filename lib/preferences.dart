@@ -254,7 +254,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ridge 1.9.0',
+                            'Ridge 1.13.0',
                             style: type(12, color: muted),
                           ),
                         ),

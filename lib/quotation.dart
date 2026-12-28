@@ -38,12 +38,50 @@ class Estimate {
   String get range =>
       '${rupees(sheets + work + (x["min"] ?? 0))} – ${rupees(sheets + work + (x["max"] ?? 0))}';
 
-  double get work => rounded(client.area * client.labour);
+  int get scope => scopeOf(x['scope'] ?? 3);
+  Data get design => Data.from(x['design'] ?? {});
+  double get fabricationRate => scope == 3
+      ? double.tryParse('${x['fabrication'] ?? design['fabrication']}') ?? 0
+      : 0;
+  double get work =>
+      scope == 1 ? 0 : rounded(client.area * (client.labour + fabricationRate));
   String get total => rupees(sheets + work);
   String get ref => 'RG-${client.id.toString().padLeft(4, "0")}';
   String get productLine =>
       (x['product'] ?? '') == '' ? '' : 'Product: ${x["product"]}\n';
-  String get message => detailed
+  String get message {
+    if (!x.containsKey('scope')) return legacyMessage;
+    final rates = design['rates'] != false;
+    return [
+      "*${design['title'] ?? 'QUOTATION'} — $company*",
+      '$ref · $date',
+      design['intro'] ?? '',
+      'Customer: ${client.name}',
+      if ((x['businessName'] ?? '') != '') "Business: ${x['businessName']}",
+      if (client.location.isNotEmpty) 'Location: ${client.location}',
+      if (productLine.isNotEmpty) productLine.trim(),
+      "${design['label'] ?? scopes[scope - 1]} · $area sq ft",
+      if (detailed)
+        '$count sheets · ${plain(size)} sq ft · coverage ${plain(cover)} sq ft',
+      if (rates)
+        'Sheet rate: ${rupees(client.rate)}/sq ft' +
+            (detailed ? ' · ${rupees(unit)}/sheet' : ''),
+      'Roofing sheets: ${rupees(sheets)}',
+      if (scope >= 2)
+        'Installation: ${rates ? "${rupees(client.labour)}/sq ft · " : ""}${rupees(rounded(client.area * client.labour))}',
+      if (scope == 3)
+        'Fabrication: ${rates ? "${rupees(fabricationRate)}/sq ft · " : ""}${rupees(rounded(client.area * fabricationRate))}',
+      if (detailed) 'Transport estimate: $freight',
+      '*Estimated total: ${detailed ? range : total}*',
+      if (detailed) 'Exact transport cost will be confirmed at dispatch.',
+      design['terms'] ?? '',
+      note,
+      design['closing'] ?? '',
+      company,
+    ].where((line) => line.toString().isNotEmpty).join('\n');
+  }
+
+  String get legacyMessage => detailed
       ? '''*QUOTATION — $company*
 $ref  ·  $date
 
@@ -127,6 +165,32 @@ class _QuotationState extends State<Quotation> {
   );
   late final sheets = TextEditingController(text: plain(current.rate));
   late final work = TextEditingController(text: plain(current.labour));
+  Data get config => widget.team?.config ?? {};
+  late int scope = scopeOf(
+    current.extras['scope'] ??
+        (current.extras.containsKey('detailed') ? 3 : config['default']),
+  );
+  late Data design = Data.from(
+    current.extras['design'] ?? designFor(config, scope),
+  );
+  late final fab = field('fabrication', '0');
+  void applyRates() {
+    for (final item in [
+      ('sheets', sheets),
+      ('install', work),
+      ('fabrication', fab),
+    ]) {
+      final raw = design[item.$1]?.toString() ?? '';
+      if (raw.isNotEmpty) item.$2.text = raw;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (!current.extras.containsKey('detailed')) applyRates();
+  }
+
   late bool detailed = current.extras['detailed'] == true;
   TextEditingController field(String key, String fallback) =>
       TextEditingController(text: current.extras[key]?.toString() ?? fallback);
@@ -158,6 +222,7 @@ class _QuotationState extends State<Quotation> {
     ]) {
       c.dispose();
     }
+    fab.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -183,6 +248,11 @@ class _QuotationState extends State<Quotation> {
     phone: phone.text.trim(),
     extras: {
       ...current.extras,
+      'scope': scope,
+      'design': design,
+      'fabrication': scope == 3 ? number(fab) : 0,
+      if (whatsappPhone(phone.text) != current.extras['waNumber'])
+        'waConsent': false,
       'date': date,
       'product': product,
       'detailed': detailed,
@@ -212,7 +282,10 @@ class _QuotationState extends State<Quotation> {
                     RegExp(r'^0([.]0{1,2})?$').hasMatch(c.text.trim()),
               ) &&
               number(high) >= number(low))) &&
-      [area, sheets, work].every((c) => number(c) > 0);
+      [area, sheets, if (scope >= 2) work].every((c) => number(c) > 0) &&
+      (scope != 3 ||
+          number(fab) > 0 ||
+          RegExp(r'^0([.]0{1,2})?$').hasMatch(fab.text.trim()));
   void page(int n) {
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
@@ -313,60 +386,6 @@ class _QuotationState extends State<Quotation> {
       ],
     ),
   );
-  Widget option(int n, Estimate e) {
-    final full = n == 2;
-    return Container(
-      margin: const EdgeInsets.only(top: 13),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: full ? lookOf(context).soft : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: full
-              ? lookOf(context).main.withValues(alpha: .35)
-              : const Color(0xffd9e3df),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'OPTION 0$n',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
-              letterSpacing: 1.5,
-              color: lookOf(context).main,
-            ),
-          ),
-          Text(
-            full ? 'Sheets + installation' : 'Sheets only',
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-          ),
-          if (step == 1) ...[
-            line('Sheets · ${rupees(e.client.rate)}/sq ft', rupees(e.sheets)),
-            if (full)
-              line('Labour · ${rupees(e.client.labour)}/sq ft', rupees(e.work)),
-            const Divider(height: 14),
-          ],
-          Text(
-            full ? e.total : rupees(e.sheets),
-            style: TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.w700,
-              color: lookOf(context).main,
-            ),
-          ),
-          if (full && step == 1)
-            const Text(
-              'Includes fabrication. Steel and structural materials are excluded.',
-              style: TextStyle(fontSize: 13),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget input(String label, TextEditingController c, {bool mobile = false}) =>
       TextField(
         controller: c,
@@ -501,6 +520,35 @@ class _QuotationState extends State<Quotation> {
                     : null,
               ),
               if (step == 0) ...[
+                DropdownButtonFormField<int>(
+                  initialValue: scope,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Quotation package',
+                  ),
+                  items: [
+                    for (var i = 1; i <= 3; i++)
+                      DropdownMenuItem(
+                        value: i,
+                        child: Text(
+                          i == scope
+                              ? design['label']
+                              : designFor(config, i)['label'],
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null)
+                      setState(() {
+                        scope = v;
+                        design = designFor(config, v);
+                        applyRates();
+                        opened = false;
+                      });
+                  },
+                ),
+                const SizedBox(height: 16),
                 section(context, Icons.receipt_long_outlined, 'Estimate type'),
                 const SizedBox(height: 12),
                 Wrap(
@@ -527,6 +575,7 @@ class _QuotationState extends State<Quotation> {
                         ),
                       ),
                       Mic(
+                        team: widget.team,
                         onText: (v) => setState(() {
                           final parsed = spokenFields(v);
                           fillSpoken(v, {
@@ -534,6 +583,7 @@ class _QuotationState extends State<Quotation> {
                             'area': area,
                             'rate': sheets,
                             'labour': work,
+                            'fabrication': fab,
                             'size': size,
                             'cover': cover,
                             'min': low,
@@ -592,19 +642,15 @@ class _QuotationState extends State<Quotation> {
                 section(context, Icons.straighten, 'Area & rates'),
                 input('Roof area · sq ft', area),
                 const SizedBox(height: 16),
-                if (MediaQuery.sizeOf(context).width < 380 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 17) ...[
-                  input('Sheets · ₹/sq ft', sheets),
+                input('Sheets · ₹/sq ft', sheets),
+                if (scope >= 2) ...[
                   const SizedBox(height: 14),
-                  input('Labour · ₹/sq ft', work),
-                ] else
-                  Row(
-                    children: [
-                      Expanded(child: input('Sheets · ₹/sq ft', sheets)),
-                      const SizedBox(width: 10),
-                      Expanded(child: input('Labour · ₹/sq ft', work)),
-                    ],
-                  ),
+                  input('Installation · ₹/sq ft', work),
+                ],
+                if (scope == 3) ...[
+                  const SizedBox(height: 14),
+                  input('Fabrication · ₹/sq ft', fab),
+                ],
                 if (detailed) ...[
                   for (final item in [
                     ('Sheet size · sq ft', size),
@@ -654,19 +700,7 @@ class _QuotationState extends State<Quotation> {
                 ),
               ],
               if (step != 2 && valid) ...[
-                if (detailed || step == 1)
-                  SelectableText(e.message.replaceAll('*', ''))
-                else ...[
-                  option(1, e),
-                  option(2, e),
-                  if (step == 1)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 14),
-                      child: Text(
-                        'All colours cost the same. We’ll confirm the final price after measuring your roof.',
-                      ),
-                    ),
-                ],
+                SelectableText(e.message.replaceAll('*', '')),
                 if (step == 1)
                   OutlinedButton.icon(
                     onPressed: () async {

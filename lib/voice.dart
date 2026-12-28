@@ -2,17 +2,44 @@ part of 'main.dart';
 
 class Mic extends StatelessWidget {
   final ValueChanged<String> onText;
-  const Mic({super.key, required this.onText});
+  final CloudTeam? team;
+  const Mic({super.key, required this.onText, this.team});
+  Future<bool> allowed(BuildContext context) async {
+    final t = team;
+    if (t == null) return true;
+    try {
+      final state = await t.call('state');
+      if (t.voice &&
+          state['profile']['voice'] == true &&
+          (state['role'] == 'Super Admin' ||
+              readRights(state).contains('voice')))
+        return true;
+    } catch (_) {}
+    if (context.mounted)
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Check your connection and voice permission.'),
+        ),
+      );
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) => IconButton(
     icon: Icon(Icons.mic_none, color: lookOf(context).main, size: 21),
     tooltip: 'Dictate',
     onPressed: () async {
+      if (!await allowed(context) || !context.mounted) return;
       final text = await showDialog<String>(
         context: context,
         builder: (_) => const Dictation(),
       );
-      if (text != null && text.isNotEmpty) onText(text);
+      if (text != null &&
+          text.isNotEmpty &&
+          context.mounted &&
+          await allowed(context) &&
+          context.mounted)
+        onText(text);
     },
   );
 }
@@ -88,6 +115,14 @@ class _DictationState extends State<Dictation> {
                 onPressed: () => listen('ml'),
                 child: const Text('മലയാളം'),
               ),
+              TextButton(
+                onPressed: () => listen('hi'),
+                child: const Text('हिन्दी'),
+              ),
+              TextButton(
+                onPressed: () => listen('ta'),
+                child: const Text('தமிழ்'),
+              ),
             ],
           ),
           Text(status),
@@ -110,7 +145,35 @@ class _DictationState extends State<Dictation> {
 
 // Labelled dictation keeps amounts separate from phone numbers.
 Map<String, String> spokenFields(String text) {
+  for (final zero in [0x0966, 0x0d66, 0x0be6]) {
+    for (var i = 0; i < 10; i++) {
+      text = text.replaceAll(String.fromCharCode(zero + i), '$i');
+    }
+  }
   const labels = {
+    'नाम': 'name',
+    'பெயர்': 'name',
+    'क्षेत्रफल': 'area',
+    'பரப்பளவு': 'area',
+    'फोन': 'phone',
+    'தொலைபேசி': 'phone',
+    'स्थान': 'site',
+    'இடம்': 'site',
+    'दर': 'rate',
+    'விலை': 'rate',
+    'मजदूरी': 'labour',
+    'கூலி': 'labour',
+    'नोट': 'note',
+    'குறிப்பு': 'note',
+    'fabrication': 'fabrication',
+    'installation': 'labour',
+    'फैब्रिकेशन': 'fabrication',
+    'அளவு': 'size',
+    'आकार': 'size',
+    'न्यूनतम': 'min',
+    'अधिकतम': 'max',
+    'குறைந்தபட்சம்': 'min',
+    'அதிகபட்சம்': 'max',
     'name': 'name',
     'പേര്': 'name',
     'phone': 'phone',

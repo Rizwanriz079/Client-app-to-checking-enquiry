@@ -56,7 +56,8 @@ class Task {
   String? get category => leadGroup(source, extras['b2b'] == true);
   String get categoryLabel => category == null
       ? source
-      : 'Category $category · ${source == "Direct" ? "B2B" : source}';
+      : 'Category $category · ${source == "Direct" ? "B2B" : source}'
+            '${extras["b2b"] == true && !["B2B", "Direct"].contains(source) ? " · B2B" : ""}';
   static Heat? readHeat(Map<String, dynamic> m) {
     final start = DateTime.tryParse(m['extras']?['expectedStart'] ?? '');
     final from = DateTime.tryParse(m['received'] ?? '');

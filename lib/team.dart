@@ -176,6 +176,7 @@ class _AccountsState extends State<Accounts> {
     });
   }
 
+  late Data config = team is CloudTeam ? (team as CloudTeam).config : {};
   bool quality = false, quotes = false, payments = false, voice = true;
   @override
   void initState() {
@@ -359,7 +360,7 @@ class _AccountsState extends State<Accounts> {
           entry.key: entry.value.text,
       'voice': voice,
       'payments': payments,
-      if (mode == 'company') 'quotations': quotes,
+      if (mode == 'company') ...{'quotations': quotes, 'crm': config},
       'quality': quality,
     };
     if (team == null) {
@@ -442,6 +443,7 @@ class _AccountsState extends State<Accounts> {
       await team!.load();
       if (mode == 'company' && team is CloudTeam) {
         await (team as CloudTeam).saveFlag(quotes);
+        await (team as CloudTeam).storeConfig(config);
       }
       if (mounted) {
         if (mode == 'permissions') {
@@ -512,12 +514,18 @@ class _AccountsState extends State<Accounts> {
                         if (mounted) redrawTeam();
                       },
                     ),
+                    if (mode == 'access')
+                      const Text('Voice input & permissions', style: heading),
                     for (final u in t.state['users'])
                       ListTile(
                         title: Text(u['name']),
                         subtitle: Text(
                           [
                             staffTitle(u),
+                            if (mode == 'access')
+                              readRights(u).contains('voice')
+                                  ? 'Voice on'
+                                  : 'Voice off',
                             u['department'],
                             u['email'],
                             if (u['active'] == 0) 'Disabled',
@@ -738,6 +746,7 @@ class _AccountsState extends State<Accounts> {
                             child: Text('Dictate profile details'),
                           ),
                           Mic(
+                            team: t is CloudTeam ? t : null,
                             onText: (v) => fillSpoken(v, {
                               for (final k in [
                                 'name',
@@ -774,6 +783,32 @@ class _AccountsState extends State<Accounts> {
                         value: quotes,
                         onChanged: (v) => setState(() => quotes = v),
                       ),
+                      if (t is CloudTeam)
+                        ListTile(
+                          leading: const Icon(Icons.description_outlined),
+                          title: const Text('Quotation templates'),
+                          subtitle: Text(
+                            designFor(
+                              config,
+                              scopeOf(config['default']),
+                            )['label'],
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () async {
+                            final next = await Navigator.push<Data>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => TemplateEditor(config, t.brand),
+                              ),
+                            );
+                            if (mounted && next != null)
+                              setState(() => config = next);
+                          },
+                        ),
+                      if (t is CloudTeam && t.state['profile']['crm'] == null)
+                        const Text(
+                          'Templates and default inspector are local until company sync is updated.',
+                        ),
                       SwitchListTile(
                         title: const Text('Payments'),
                         value: payments,
@@ -787,6 +822,15 @@ class _AccountsState extends State<Accounts> {
                         value: quality,
                         onChanged: (v) => setState(() => quality = v),
                       ),
+                      if (quality && t is CloudTeam)
+                        inspectorField(
+                          t,
+                          config['qcId'],
+                          (v) => setState(() {
+                            config['qcId'] = v;
+                            config['qcName'] = inspectorName(t, v);
+                          }),
+                        ),
                       SwitchListTile(
                         title: const Text('Voice input'),
                         value: voice,
@@ -911,12 +955,23 @@ class AdminTools extends StatelessWidget {
             ('add', 'Add employee', Icons.person_add_alt),
             ('roles', 'Departments & roles', Icons.account_tree_outlined),
             ('company', 'Company settings', Icons.business),
+            if (team is CloudTeam)
+              ('broadcast', 'WhatsApp broadcast', Icons.campaign_outlined),
           ])
             ListTile(
               leading: Icon(icon, color: teal),
               title: Text(label),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async {
+                if (target == 'broadcast') {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BroadcastPage(team as CloudTeam),
+                    ),
+                  );
+                  return;
+                }
                 if (target == 'copy') {
                   await Clipboard.setData(
                     ClipboardData(text: team.state['cid'].toString()),

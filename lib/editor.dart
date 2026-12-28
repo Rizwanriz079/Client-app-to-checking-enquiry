@@ -39,6 +39,16 @@ class _EditorState extends State<Editor> {
   late bool daily = t?.repeat ?? true;
   String error = '';
   late DateTime received = t?.enquiryDate ?? DateTime.now();
+  late bool business = t?.extras['b2b'] == true;
+  late bool consent =
+      t?.extras['waConsent'] == true &&
+      t?.extras['waNumber'] == whatsappPhone(phone.text);
+  late final businessName = TextEditingController(
+    text: t?.extras['businessName'],
+  );
+  late int? inspector = t?.extras.containsKey('qcId') == true
+      ? t!.extras['qcId']
+      : widget.team?.config['qcId'];
   String? chosenSource;
   Set<String> get matches => detectSources(note.text);
   String get source =>
@@ -48,7 +58,7 @@ class _EditorState extends State<Editor> {
           : matches.length == 1
           ? matches.single
           : 'Direct');
-  String? get group => leadGroup(source, t?.extras['b2b'] == true);
+  String? get group => leadGroup(source, business);
   bool get ambiguous =>
       chosenSource == null &&
       (t?.source ?? 'Direct') == 'Direct' &&
@@ -95,6 +105,7 @@ class _EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    businessName.dispose();
     name.dispose();
     agreed.dispose();
     for (final c in [phone, project, area, rate, labour, referrer, gst, qc]) {
@@ -180,7 +191,27 @@ class _EditorState extends State<Editor> {
         'expectedStart': expected?.toIso8601String(),
         'source': source,
         'category': group,
-        if (source == 'B2B') 'b2b': true,
+        'b2b': business || source == 'B2B',
+        'businessName': business || source == 'B2B'
+            ? businessName.text.trim()
+            : '',
+        'waConsent': consent && whatsappPhone(phone.text) != null,
+        'waNumber': consent ? whatsappPhone(phone.text) : null,
+        'waAt': consent
+            ? (t?.extras['waConsent'] == true &&
+                      t?.extras['waNumber'] == whatsappPhone(phone.text)
+                  ? t?.extras['waAt']
+                  : now.toUtc().toIso8601String())
+            : null,
+        if (qcEnabled &&
+            stage == Activity.quality &&
+            widget.team != null &&
+            (widget.team!.admin || t?.extras.containsKey('qcId') != true)) ...{
+          'qcId': inspector,
+          'qcName': widget.team!.admin
+              ? inspectorName(widget.team!, inspector)
+              : widget.team!.config['qcName'] ?? 'Lead owner',
+        },
         'agreed': agreed.text,
         'checks': checks,
         'referrer': referrer.text.trim(),
@@ -230,7 +261,9 @@ class _EditorState extends State<Editor> {
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() {
+          if (c == phone) consent = false;
+        }),
         decoration: InputDecoration(labelText: title),
       ),
     );
@@ -239,6 +272,25 @@ class _EditorState extends State<Editor> {
         section(context, Icons.person_outline, 'Client details'),
         field(name, 'Client name'),
         field(phone, 'Phone'),
+        if (widget.team != null)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Customer agreed to WhatsApp offers'),
+            value: consent && whatsappPhone(phone.text) != null,
+            onChanged: whatsappPhone(phone.text) == null
+                ? null
+                : (v) => setState(() => consent = v == true),
+          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Business customer (B2B)'),
+          value: business || source == 'B2B',
+          onChanged: source == 'B2B'
+              ? null
+              : (v) => setState(() => business = v),
+        ),
+        if (business || source == 'B2B')
+          field(businessName, 'Company or shop name'),
         field(site, 'Location'),
         field(project, 'Project'),
         ExpansionTile(
@@ -306,8 +358,10 @@ class _EditorState extends State<Editor> {
                   child: Text('Say name, phone, location and area'),
                 ),
                 Mic(
-                  onText: (v) => setState(
-                    () => fillSpoken(v, {
+                  team: widget.team,
+                  onText: (v) => setState(() {
+                    final previousNumber = whatsappPhone(phone.text);
+                    fillSpoken(v, {
                       'name': name,
                       'phone': phone,
                       'site': site,
@@ -316,8 +370,10 @@ class _EditorState extends State<Editor> {
                       'note': note,
                       'rate': rate,
                       'labour': labour,
-                    }),
-                  ),
+                    });
+                    if (previousNumber != whatsappPhone(phone.text))
+                      consent = false;
+                  }),
                 ),
               ],
             ),
@@ -614,6 +670,16 @@ class _EditorState extends State<Editor> {
                   ),
               ],
             ),
+          if (qcEnabled && stage == Activity.quality && widget.team != null)
+            widget.team!.admin
+                ? inspectorField(
+                    widget.team!,
+                    inspector,
+                    (v) => setState(() => inspector = v),
+                  )
+                : Text(
+                    "QC inspector · ${t?.extras['qcName'] ?? widget.team!.config['qcName'] ?? 'Lead owner'}",
+                  ),
           if (qcEnabled && stage == Activity.quality)
             ExpansionTile(
               leading: const Icon(Icons.fact_check_outlined),

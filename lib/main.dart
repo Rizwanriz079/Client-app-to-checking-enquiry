@@ -25,6 +25,8 @@ import 'alerts.dart';
 import 'tasks.dart';
 import 'lead_rules.dart';
 part 'team.dart';
+part 'modules.dart';
+part 'broadcast.dart';
 part 'team_setup.dart';
 part 'cloud.dart';
 part 'forms.dart';
@@ -492,7 +494,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
         ? due
         : (tab == 1 ? dated : tasks).where((t) {
             final s =
-                '${t.name} ${t.site} ${t.phone} ${t.project} ${t.categoryLabel}'
+                '${t.name} ${t.site} ${t.phone} ${t.project} ${t.categoryLabel} ${t.extras["businessName"] ?? ""} ${t.extras["b2b"] == true ? "B2B" : ""}'
                     .toLowerCase();
             return s.contains(query.text.trim().toLowerCase()) &&
                 (tab == 1 && (filter == null || t.heat == filter) ||
