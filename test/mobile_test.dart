@@ -40,8 +40,14 @@ void main() {
           of: find.byType(AppBar),
           matching: find.text('Sign out'),
         ),
-        findsOneWidget,
+        findsNothing,
       );
+      await t.scrollUntilVisible(
+        find.text('Sign out'),
+        350,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Sign out'));
       await t.pumpAndSettle();
       await t.tap(find.text('Cancel'));

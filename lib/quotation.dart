@@ -700,24 +700,10 @@ class _QuotationState extends State<Quotation> {
                 ),
               ],
               if (step != 2 && valid) ...[
-                SelectableText(e.message.replaceAll('*', '')),
                 if (step == 1)
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      try {
-                        await printQuote(e.message.replaceAll('*', ''));
-                      } catch (_) {
-                        if (mounted) {
-                          setState(
-                            () => error =
-                                'PDF export unavailable on this device.',
-                          );
-                        }
-                      }
-                    },
-                    icon: const Icon(Icons.picture_as_pdf),
-                    label: const Text('Print / Save PDF'),
-                  ),
+                  PdfChoice(e.message, design, () => setState(() {}))
+                else
+                  SelectableText(e.message.replaceAll('*', '')),
               ],
               if (step == 2) ...[
                 Container(

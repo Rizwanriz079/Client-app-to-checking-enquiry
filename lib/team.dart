@@ -555,42 +555,77 @@ class _AccountsState extends State<Accounts> {
                   if (t != null &&
                       t.admin &&
                       ['employees', 'access'].contains(mode)) ...[
-                    FilledButton.icon(
-                      icon: const Icon(Icons.person_add_alt),
-                      label: const Text('Add employee'),
-                      onPressed: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => TeamSetup(team: t)),
-                        );
-                        if (mounted) redrawTeam();
-                      },
+                    Text(
+                      mode == 'access'
+                          ? 'Select a person to review or change permissions.'
+                          : 'Team directory',
+                      style: type(15, color: muted),
                     ),
-                    if (mode == 'access')
-                      const Text('Voice input & permissions', style: heading),
+                    const SizedBox(height: 12),
+                    if (t.state['users'].isEmpty)
+                      const Text('No employees yet.'),
                     for (final u in t.state['users'])
-                      ListTile(
-                        title: Text(u['name']),
-                        subtitle: Text(
-                          [
-                            staffTitle(u),
-                            if (mode == 'access')
-                              readRights(u).contains('voice')
-                                  ? 'Voice on'
-                                  : 'Voice off',
-                            u['department'],
-                            u['email'],
-                            if (u['active'] == 0) 'Disabled',
-                          ].whereType<String>().join(' · '),
+                      Card(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          leading: CircleAvatar(
+                            child: Text(
+                              u['name']
+                                  .toString()
+                                  .trim()
+                                  .characters
+                                  .take(1)
+                                  .toString()
+                                  .toUpperCase(),
+                            ),
+                          ),
+                          title: Text(u['name']),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                [
+                                  staffTitle(u),
+                                  u['department'],
+                                  if (u['active'] == 0 || u['active'] == false)
+                                    'Disabled',
+                                ].whereType<String>().join(' · '),
+                              ),
+                              if (mode == 'employees')
+                                Text(
+                                  u['email'] ?? '',
+                                  style: type(13, color: muted),
+                                )
+                              else
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Text(
+                                    u['role'] == 'Super Admin'
+                                        ? 'Full access · Locked'
+                                        : "${readRights(u).where(grants.containsKey).length} permissions · Voice ${readRights(u).contains('voice') ? 'on' : 'off'}",
+                                    style: type(
+                                      13,
+                                      color: lookOf(context).main,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          trailing: mode == 'employees'
+                              ? null
+                              : Icon(
+                                  u['role'] == 'Super Admin'
+                                      ? Icons.lock_outline
+                                      : Icons.chevron_right,
+                                ),
+                          onTap:
+                              mode == 'employees' || u['role'] == 'Super Admin'
+                              ? null
+                              : () => select('permissions', u),
                         ),
-                        trailing: Icon(
-                          u['role'] == 'Super Admin'
-                              ? Icons.lock_outline
-                              : Icons.chevron_right,
-                        ),
-                        onTap: u['role'] == 'Super Admin'
-                            ? null
-                            : () => select('permissions', u),
                       ),
                   ] else if (mode == 'catalogue' && t is CloudTeam) ...[
                     catalogue(t),

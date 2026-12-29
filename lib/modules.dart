@@ -187,12 +187,7 @@ class _Templates extends State<TemplateEditor> {
                       onChanged: (v) => setState(() => d['rates'] = v),
                     ),
                     const Text('Preview · 400 sq ft', style: heading),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(sample.message.replaceAll('*', '')),
-                      ),
-                    ),
+                    PdfChoice(sample.message, d, () => setState(() {})),
                     FilledButton(
                       onPressed: () {
                         if (form.currentState!.validate())

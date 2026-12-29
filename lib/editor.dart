@@ -51,6 +51,7 @@ class _EditorState extends State<Editor> {
   late int? inspector = t?.extras.containsKey('qcId') == true
       ? t!.extras['qcId']
       : widget.team?.config['qcId'];
+  bool showSource = false;
   String? chosenSource;
   Set<String> get matches => detectSources(note.text);
   String get source =>
@@ -257,7 +258,7 @@ class _EditorState extends State<Editor> {
       String title, {
       bool number = false,
     }) => Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 10),
       child: TextField(
         controller: c,
         keyboardType: c == phone
@@ -268,64 +269,41 @@ class _EditorState extends State<Editor> {
         onChanged: (_) => setState(() {
           if (c == phone) consent = false;
         }),
-        decoration: InputDecoration(labelText: title),
+        decoration: InputDecoration(
+          labelText: title,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 15,
+          ),
+        ),
       ),
     );
+    Widget pair(Widget a, Widget b) => LayoutBuilder(
+      builder: (_, bounds) =>
+          bounds.maxWidth < 330 ||
+              MediaQuery.textScalerOf(context).scale(14) > 17
+          ? Column(children: [a, b])
+          : Row(
+              children: [
+                Expanded(child: a),
+                const SizedBox(width: 10),
+                Expanded(child: b),
+              ],
+            ),
+    );
     final fields = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         section(context, Icons.person_outline, 'Client details'),
         field(name, 'Client name'),
         field(phone, 'Phone'),
-        if (widget.team != null)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Customer agreed to WhatsApp offers'),
-            value: consent && whatsappPhone(phone.text) != null,
-            onChanged: whatsappPhone(phone.text) == null
-                ? null
-                : (v) => setState(() => consent = v == true),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Business customer (B2B)'),
-          value: business || source == 'B2B',
-          onChanged: source == 'B2B'
-              ? null
-              : (v) => setState(() => business = v),
-        ),
-        if (business || source == 'B2B')
-          field(businessName, 'Company or shop name'),
         field(site, 'Location'),
         field(project, 'Project'),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: Text('Source · $source'),
-          children: [
-            DropdownButtonFormField<String>(
-              key: ValueKey(source),
-              isExpanded: true,
-              initialValue: source,
-              items: [
-                for (final v in [
-                  'Direct',
-                  ...groups.keys,
-                  'Shop',
-                  'Interior designer',
-                  'Other',
-                ])
-                  DropdownMenuItem(value: v, child: Text(v)),
-              ],
-              onChanged: (v) => setState(() => chosenSource = v!),
-            ),
-            field(referrer, 'Referred by / organisation'),
-            field(gst, 'GSTIN (optional)'),
-          ],
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Enquiry date'),
-          subtitle: Text(fullDay(received)),
-          trailing: const Icon(Icons.date_range_outlined),
+        const SizedBox(height: 8),
+        InkWell(
+          key: const ValueKey('enquiryDate'),
+          borderRadius: BorderRadius.circular(10),
           onTap: () async {
             final d = await showDatePicker(
               context: context,
@@ -335,9 +313,82 @@ class _EditorState extends State<Editor> {
             );
             if (d != null && mounted) setState(() => received = d);
           },
+
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            child: Row(
+              children: [
+                const Expanded(child: Text('Enquiry date')),
+                Flexible(
+                  child: Text(
+                    fullDay(received),
+                    style: type(
+                      14,
+                      color: lookOf(context).main,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 18,
+                  color: lookOf(context).main,
+                ),
+              ],
+            ),
+          ),
         ),
-        field(agreed, 'Agreed value ₹', number: true),
-        field(area, 'Roof area · sq ft', number: true),
+        const Divider(height: 1),
+        SwitchListTile(
+          key: const ValueKey('sourceButton'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text('Source · $source'),
+          value: showSource,
+          onChanged: (v) => setState(() => showSource = v),
+        ),
+        if (showSource) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            key: ValueKey(source),
+            isExpanded: true,
+            initialValue: source,
+            decoration: const InputDecoration(labelText: 'Enquiry source'),
+            items: [
+              for (final v in {
+                source,
+                'Direct',
+                ...groups.keys,
+                'Shop',
+                'Interior designer',
+                'Other',
+              })
+                DropdownMenuItem(value: v, child: Text(v)),
+            ],
+            onChanged: (v) => setState(() => chosenSource = v!),
+          ),
+          field(referrer, 'Referred by / organisation'),
+          field(gst, 'GSTIN (optional)'),
+
+          const SizedBox(height: 8),
+        ],
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Business customer (B2B)'),
+          value: business || source == 'B2B',
+          onChanged: source == 'B2B'
+              ? null
+              : (v) => setState(() => business = v),
+        ),
+        if (business || source == 'B2B')
+          field(businessName, 'Company or shop name'),
+
+        pair(
+          field(agreed, 'Agreed value ₹', number: true),
+          field(area, 'Roof area · sq ft', number: true),
+        ),
       ],
     );
     final selected = custom == null
@@ -384,481 +435,598 @@ class _EditorState extends State<Editor> {
             ],
           ),
           const SizedBox(height: 12),
-          box(context, [
-            if (t == null)
-              fields
-            else
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: lookOf(context).soft,
-                  radius: 25,
-                  child: Text(t!.name.characters.first.toUpperCase()),
-                ),
-                title: Text(
-                  t!.name,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(
-                  t!.location.isEmpty ? 'Edit client details' : t!.location,
-                ),
-                children: [fields],
-              ),
-            if (t != null)
-              Wrap(
-                spacing: 4,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => contact(context, t!),
-                    icon: const Icon(Icons.call_outlined, size: 18),
-                    label: const Text('Call'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      final n = whatsappPhone(t!.phone);
-                      var ok = false;
-                      if (n != null) {
-                        try {
-                          ok = await launchUrl(
-                            Uri.https('wa.me', '/$n'),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        } catch (_) {}
-                      }
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Check the saved phone number and WhatsApp.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.chat_outlined, size: 18),
-                    label: const Text('WhatsApp'),
-                  ),
-                  if (widget.openQuote != null)
-                    TextButton.icon(
-                      onPressed: widget.openQuote,
-                      icon: const Icon(Icons.description_outlined, size: 18),
-                      label: const Text('Quote'),
+          LayoutBuilder(
+            builder: (_, bounds) {
+              final left = box(context, [
+                if (t == null)
+                  fields
+                else
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: lookOf(context).soft,
+                      radius: 25,
+                      child: Text(t!.name.characters.first.toUpperCase()),
                     ),
-                ],
-              ),
-          ], pad: 14),
-          box(context, [
-            section(context, Icons.event_outlined, 'Expected work start'),
-            TextField(
-              controller: durationText,
-              onChanged: (_) => setState(() => picked = null),
-              decoration: const InputDecoration(
-                labelText: 'Start in',
-                hintText: '4 weeks or 45 days',
-                helperText: 'For example, 4 weeks or 45 days.',
-                helperMaxLines: 2,
-              ),
-            ),
-            if (heat != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.circle, color: priority(heat)),
-                title: Text(heat!.label),
-                subtitle: Text(heat!.window),
-              ),
-            TextButton(
-              onPressed: () async {
-                final date = await showDatePicker(
-                  context: context,
-                  firstDate: received,
-                  lastDate: DateTime(2200),
-                  initialDate: expected == null || expected!.isBefore(received)
-                      ? received
-                      : expected,
-                );
-                if (mounted && date != null)
-                  setState(() {
-                    durationText.clear();
-                    picked = date;
-                  });
-              },
-              child: Text(
-                expected == null ? 'Pick expected date' : fullDay(expected!),
-              ),
-            ),
-          ], pad: 14),
-          box(context, [
-            section(context, Icons.event_note_outlined, 'Activity & follow-up'),
-            DropdownButtonFormField<Activity>(
-              isExpanded: true,
-              initialValue: stage,
-              decoration: const InputDecoration(labelText: 'Latest activity'),
-              items: [
-                for (final a in Activity.values)
-                  if ((a.hours > 0 || a == Activity.rejected || a == stage) &&
-                      (qcEnabled || a != Activity.quality || a == stage) &&
-                      (quoteEnabled || a != Activity.quoted || a == stage))
-                    DropdownMenuItem(
-                      value: a,
-                      child: Text(
-                        (!qcEnabled && a == Activity.quality ||
-                                !quoteEnabled && a == Activity.quoted)
-                            ? 'Previous activity'
-                            : a.label,
-                        overflow: TextOverflow.ellipsis,
+                    title: Text(
+                      t!.name,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-              ],
-              onChanged: (a) => setState(() {
-                stage = a!;
-                custom = null;
-                hours = null;
-                error = '';
-              }),
-            ),
-            if (stage.hours > 0) ...[
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  'Remind me in',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
-                ),
-              ),
-              LayoutBuilder(
-                builder: (_, b) => Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final h in [4, 5, 13, 24, 36, 0])
-                      SizedBox(
-                        width:
-                            b.maxWidth < 240 ||
-                                MediaQuery.textScalerOf(context).scale(14) > 19
-                            ? b.maxWidth
-                            : (b.maxWidth - 10) / 2,
-                        child: OutlinedButton(
-                          onPressed: () => h == 0
-                              ? pick()
-                              : setState(() {
-                                  custom = null;
-                                  hours = h;
-                                  error = '';
-                                }),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 46),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            backgroundColor: selected == h
-                                ? lookOf(context).main
-                                : Colors.white,
-                            foregroundColor: selected == h
-                                ? Colors.white
-                                : Colors.black87,
-                            side: BorderSide(
-                              color: selected == h
-                                  ? lookOf(context).main
-                                  : Colors.black26,
-                            ),
-                          ),
-                          child: Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                h == 0 ? 'Custom' : '$h hours',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                    subtitle: Text(
+                      t!.location.isEmpty ? 'Edit client details' : t!.location,
+                    ),
+                    children: [fields],
+                  ),
+                if (t != null)
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => contact(context, t!),
+                        icon: const Icon(Icons.call_outlined, size: 18),
+                        label: const Text('Call'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final n = whatsappPhone(t!.phone);
+                          var ok = false;
+                          if (n != null) {
+                            try {
+                              ok = await launchUrl(
+                                Uri.https('wa.me', '/$n'),
+                                mode: LaunchMode.externalApplication,
+                              );
+                            } catch (_) {}
+                          }
+                          if (!ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Check the saved phone number and WhatsApp.',
                                 ),
                               ),
-                              if (selected == h)
-                                const Icon(Icons.check, size: 20),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.chat_outlined, size: 18),
+                        label: const Text('WhatsApp'),
+                      ),
+                      if (widget.openQuote != null)
+                        TextButton.icon(
+                          onPressed: widget.openQuote,
+                          icon: const Icon(
+                            Icons.description_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Quote'),
+                        ),
+                    ],
+                  ),
+              ], pad: 14);
+              final right = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  box(context, [
+                    section(
+                      context,
+                      Icons.event_outlined,
+                      'Expected work start',
+                    ),
+                    TextField(
+                      controller: durationText,
+                      onChanged: (_) => setState(() => picked = null),
+                      decoration: const InputDecoration(
+                        labelText: 'Start in',
+                        hintText: '4 weeks or 45 days',
+                        helperText: 'For example, 4 weeks or 45 days.',
+                        helperMaxLines: 2,
+                      ),
+                    ),
+                    if (heat != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.circle, color: priority(heat)),
+                        title: Text(heat!.label),
+                        subtitle: Text(heat!.window),
+                      ),
+                    TextButton(
+                      onPressed: () async {
+                        final date = await showDatePicker(
+                          context: context,
+                          firstDate: received,
+                          lastDate: DateTime(2200),
+                          initialDate:
+                              expected == null || expected!.isBefore(received)
+                              ? received
+                              : expected,
+                        );
+                        if (mounted && date != null)
+                          setState(() {
+                            durationText.clear();
+                            picked = date;
+                          });
+                      },
+                      child: Text(
+                        expected == null
+                            ? 'Pick expected date'
+                            : fullDay(expected!),
+                      ),
+                    ),
+                  ], pad: 14),
+                  box(context, [
+                    section(
+                      context,
+                      Icons.event_note_outlined,
+                      'Activity & follow-up',
+                    ),
+                    DropdownButtonFormField<Activity>(
+                      isExpanded: true,
+                      initialValue: stage,
+                      decoration: const InputDecoration(
+                        labelText: 'Latest activity',
+                      ),
+                      items: [
+                        for (final a in Activity.values)
+                          if ((a.hours > 0 ||
+                                  a == Activity.rejected ||
+                                  a == stage) &&
+                              (qcEnabled ||
+                                  a != Activity.quality ||
+                                  a == stage) &&
+                              (quoteEnabled ||
+                                  a != Activity.quoted ||
+                                  a == stage))
+                            DropdownMenuItem(
+                              value: a,
+                              child: Text(
+                                (!qcEnabled && a == Activity.quality ||
+                                        !quoteEnabled && a == Activity.quoted)
+                                    ? 'Previous activity'
+                                    : a.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                      ],
+                      onChanged: (a) => setState(() {
+                        stage = a!;
+                        custom = null;
+                        hours = null;
+                        error = '';
+                      }),
+                    ),
+                    if (stage.hours > 0) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Remind me in',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          PopupMenuButton<int>(
+                            tooltip: 'Quick schedule',
+                            onSelected: (n) => setState(() {
+                              custom = DateTime(
+                                now.year,
+                                now.month,
+                                now.day + n,
+                                10,
+                              );
+                              hours = null;
+                              error = '';
+                            }),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 1,
+                                child: Text('Tomorrow, 10 AM'),
+                              ),
+                              PopupMenuItem(
+                                value: 7,
+                                child: Text('In a week, 10 AM'),
+                              ),
                             ],
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '10 AM',
+                                    style: type(
+                                      14,
+                                      color: lookOf(context).main,
+                                    ),
+                                  ),
+                                  const Icon(Icons.arrow_drop_down),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      LayoutBuilder(
+                        builder: (context, b) {
+                          final count =
+                              b.maxWidth >= 345 &&
+                                  MediaQuery.textScalerOf(context).scale(14) <=
+                                      15
+                              ? 6
+                              : b.maxWidth >= 228 &&
+                                    MediaQuery.textScalerOf(context)
+                                            .scale(14) <=
+                                        19
+                              ? 3
+                              : 2;
+                          return Wrap(
+                            spacing: 6,
+                            runSpacing: 5,
+                            children: [
+                              for (final h in [4, 5, 13, 24, 36, 0])
+                                SizedBox(
+                                  width: (b.maxWidth - 6 * (count - 1)) / count,
+                                  child: OutlinedButton(
+                                    onPressed: () => h == 0
+                                        ? pick()
+                                        : setState(() {
+                                            custom = null;
+                                            hours = h;
+                                            error = '';
+                                          }),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 40),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 1,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      backgroundColor: selected == h
+                                          ? lookOf(context).main
+                                          : Colors.white,
+                                      foregroundColor: selected == h
+                                          ? Colors.white
+                                          : ink,
+                                      side: BorderSide(
+                                        color: selected == h
+                                            ? lookOf(context).main
+                                            : line,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      h == 0 ? 'Custom' : '${h}h',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      Material(
+                        color: lookOf(context).soft,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          onTap: pick,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.notifications_none,
+                                  size: 20,
+                                  color: lookOf(context).main,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${when.isBefore(now) ? "Overdue · " : ""}$date at ${clockText(when)}',
+                                    style: type(14, weight: FontWeight.w600),
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.edit_calendar_outlined,
+                                  size: 19,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                key: ValueKey(custom),
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Quick schedule'),
-                hint: const Text('Choose a 10 AM slot'),
-                items: const [
-                  DropdownMenuItem(value: 1, child: Text('Tomorrow, 10 AM')),
-                  DropdownMenuItem(value: 7, child: Text('In a week, 10 AM')),
-                ],
-                onChanged: (n) {
-                  if (n != null)
-                    setState(() {
-                      custom = DateTime(now.year, now.month, now.day + n, 10);
-                      hours = null;
-                      error = '';
-                    });
-                },
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                subtitle: Text(fullDay(when)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                tileColor: lookOf(context).soft,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                onTap: pick,
-                trailing: const Icon(Icons.edit_calendar_outlined),
-                leading: MediaQuery.sizeOf(context).width < 380
-                    ? null
-                    : CircleAvatar(
-                        backgroundColor: lookOf(context).soft,
-                        child: Icon(
-                          Icons.notifications_none,
-                          color: lookOf(context).main,
-                        ),
-                      ),
-                title: Text(
-                  '${when.isBefore(now) ? "Overdue · " : ""}$date at ${clockText(when)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              const Divider(),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                activeThumbColor: Colors.white,
-                activeTrackColor: lookOf(context).main,
-                title: const Text(
-                  'Repeat if still pending',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text('Every 24 hours while pending'),
-                value: daily,
-                onChanged: (v) => setState(() => daily = v),
-              ),
-            ],
-          ], pad: 14),
-          if (t != null && t!.open && stage.hours > 0)
-            OutlinedButton(
-              onPressed: () {
-                if (custom == null ||
-                    custom == t?.due ||
-                    !custom!.isAfter(DateTime.now())) {
-                  custom = null;
-                  hours ??= 24;
-                }
-                followed = true;
-                note.text = [
-                  'Followed up',
-                  if (note.text.trim().isNotEmpty) note.text.trim(),
-                ].join(' · ');
-                save();
-              },
-              child: const Text('Followed up · schedule next'),
-            ),
-          if (t != null && t!.open)
-            Wrap(
-              alignment: WrapAlignment.center,
-              children: [
-                if (!t!.job)
-                  TextButton(
-                    onPressed: () {
-                      stage = Activity.missed;
-                      custom = null;
-                      hours = null;
-                      save();
-                    },
-                    child: const Text('No answer'),
-                  ),
-                if (!t!.job)
-                  TextButton(
-                    onPressed: () => closeRecord(Activity.closed),
-                    child: const Text('Close enquiry'),
-                  ),
-                if (t!.job)
-                  TextButton(
-                    onPressed: () => closeRecord(Activity.done),
-                    child: const Text('Complete project'),
-                  ),
-              ],
-            ),
-          if (qcEnabled && stage == Activity.quality && widget.team != null)
-            widget.team!.admin
-                ? inspectorField(
-                    widget.team!,
-                    inspector,
-                    (v) => setState(() => inspector = v),
-                  )
-                : Text(
-                    "QC inspector · ${t?.extras['qcName'] ?? widget.team!.config['qcName'] ?? 'Lead owner'}",
-                  ),
-          if (qcEnabled && stage == Activity.quality)
-            ExpansionTile(
-              leading: const Icon(Icons.fact_check_outlined),
-              subtitle: Text(
-                '${checks.values.where((v) => v != null && v != "Pending").length} of 10 reviewed',
-              ),
-              childrenPadding: const EdgeInsets.symmetric(vertical: 14),
-              title: const Text('Quality inspection'),
-              children: [
-                for (final k in [
-                  'Measurements and pitch verified',
-                  'Frame and supports inspected',
-                  'Sheets aligned and undamaged',
-                  'Fixings and overlaps checked',
-                  'Ridges and flashings sealed',
-                  'Drainage checked',
-                  'Leak test recorded',
-                  'Debris removed',
-                  'Defects resolved',
-                  'Customer handover',
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(k, style: Theme.of(context).textTheme.titleSmall),
-                        const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
-                          initialValue: checks[k] ?? 'Pending',
-                          isExpanded: true,
-                          items: [
-                            for (final v in ['Pending', 'Pass', 'Fail', 'N/A'])
-                              DropdownMenuItem(value: v, child: Text(v)),
-                          ],
-                          onChanged: (v) => setState(() => checks[k] = v),
-                        ),
-                      ],
-                    ),
-                  ),
-                field(qc, 'Inspection notes / corrective work'),
-              ],
-            ),
-          field(note, 'Activity note'),
-          if (ambiguous)
-            Wrap(
-              spacing: 8,
-              children: [
-                const Text('Confirm the source'),
-                for (final v in matches)
-                  ActionChip(
-                    label: Text(v),
-                    onPressed: () => setState(() => chosenSource = v),
-                  ),
-              ],
-            )
-          else if (group != null || heat != null)
-            Wrap(
-              spacing: 8,
-              children: [
-                if (group != null)
-                  Chip(label: Text('Category $group · $source')),
-                if (heat != null) Chip(label: Text(heat!.label)),
-              ],
-            ),
-          if (quoteEnabled)
-            ExpansionTile(
-              leading: const Icon(Icons.request_quote_outlined),
-              subtitle: const Text('Area, material and installation rates'),
-              initiallyExpanded: widget.quote || stage == Activity.quoted,
-              title: const Text('Quotation'),
-              children: [
-                field(area, 'Area · sq ft', number: true),
-                field(rate, 'Sheets · ₹ per sq ft', number: true),
-                field(labour, 'Installation · ₹ per sq ft', number: true),
-                if (value(area) > 0) ...[
-                  SelectableText(estimate),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: estimate));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Estimate copied')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copy estimate'),
-                  ),
-                ] else
-                  const Text('Enter the area to calculate an estimate.'),
-              ],
-            ),
-          if (t != null)
-            ExpansionTile(
-              title: const Text('History'),
-              children: [
-                for (final line in t!.history) ListTile(title: Text(line)),
-              ],
-            ),
-          const SizedBox(height: 18),
-          if (error.isNotEmpty)
-            Text(error, style: const TextStyle(color: Colors.red)),
-          FilledButton(
-            onPressed: save,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: Text(
-              stage.hours == 0
-                  ? 'Close enquiry'
-                  : t == null
-                  ? 'Save enquiry'
-                  : 'Save changes',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-          ),
-          if (t != null && widget.allowArchive)
-            TextButton.icon(
-              icon: const Icon(Icons.delete_outline, color: red),
-              label: const Text(
-                'Move to deleted records',
-                style: TextStyle(color: red),
-              ),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                    title: Text('Remove ${t!.name}?'),
-                    content: const Text(
-                      'Restore it later from Leads → Deleted records. Unsaved changes will be discarded.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(c),
-                        child: const Text('Cancel'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(c, true),
-                        child: const Text('Move to bin'),
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Repeat daily if pending'),
+                        value: daily,
+                        onChanged: (v) => setState(() => daily = v),
                       ),
                     ],
-                  ),
-                );
-                if (ok == true && mounted)
-                  Navigator.pop(
-                    context,
-                    Task.read({
-                      ...t!.toJson(),
-                      'extras': {
-                        ...t!.extras,
-                        'removedAt': DateTime.now().toUtc().toIso8601String(),
-                        'removedBy':
-                            widget.team?.state['name'] ?? 'Super Admin',
+                    field(note, 'Activity note'),
+                  ], pad: 14),
+                  if (t != null && t!.open && stage.hours > 0)
+                    OutlinedButton(
+                      onPressed: () {
+                        if (custom == null ||
+                            custom == t?.due ||
+                            !custom!.isAfter(DateTime.now())) {
+                          custom = null;
+                          hours ??= 24;
+                        }
+                        followed = true;
+                        note.text = [
+                          'Followed up',
+                          if (note.text.trim().isNotEmpty) note.text.trim(),
+                        ].join(' · ');
+                        save();
                       },
-                    }),
-                  );
-              },
-            ),
+                      child: const Text('Followed up · schedule next'),
+                    ),
+                  if (t != null && t!.open)
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      children: [
+                        if (!t!.job)
+                          TextButton(
+                            onPressed: () {
+                              stage = Activity.missed;
+                              custom = null;
+                              hours = null;
+                              save();
+                            },
+                            child: const Text('No answer'),
+                          ),
+                        if (!t!.job)
+                          TextButton(
+                            onPressed: () => closeRecord(Activity.closed),
+                            child: const Text('Close enquiry'),
+                          ),
+                        if (t!.job)
+                          TextButton(
+                            onPressed: () => closeRecord(Activity.done),
+                            child: const Text('Complete project'),
+                          ),
+                      ],
+                    ),
+                  if (qcEnabled &&
+                      stage == Activity.quality &&
+                      widget.team != null)
+                    widget.team!.admin
+                        ? inspectorField(
+                            widget.team!,
+                            inspector,
+                            (v) => setState(() => inspector = v),
+                          )
+                        : Text(
+                            "QC inspector · ${t?.extras['qcName'] ?? widget.team!.config['qcName'] ?? 'Lead owner'}",
+                          ),
+                  if (qcEnabled && stage == Activity.quality)
+                    ExpansionTile(
+                      leading: const Icon(Icons.fact_check_outlined),
+                      subtitle: Text(
+                        '${checks.values.where((v) => v != null && v != "Pending").length} of 10 reviewed',
+                      ),
+                      childrenPadding: const EdgeInsets.symmetric(vertical: 14),
+                      title: const Text('Quality inspection'),
+                      children: [
+                        for (final k in [
+                          'Measurements and pitch verified',
+                          'Frame and supports inspected',
+                          'Sheets aligned and undamaged',
+                          'Fixings and overlaps checked',
+                          'Ridges and flashings sealed',
+                          'Drainage checked',
+                          'Leak test recorded',
+                          'Debris removed',
+                          'Defects resolved',
+                          'Customer handover',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  k,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 6),
+                                DropdownButtonFormField<String>(
+                                  initialValue: checks[k] ?? 'Pending',
+                                  isExpanded: true,
+                                  items: [
+                                    for (final v in [
+                                      'Pending',
+                                      'Pass',
+                                      'Fail',
+                                      'N/A',
+                                    ])
+                                      DropdownMenuItem(
+                                        value: v,
+                                        child: Text(v),
+                                      ),
+                                  ],
+                                  onChanged: (v) =>
+                                      setState(() => checks[k] = v),
+                                ),
+                              ],
+                            ),
+                          ),
+                        field(qc, 'Inspection notes / corrective work'),
+                      ],
+                    ),
+
+                  if (ambiguous)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        const Text('Confirm the source'),
+                        for (final v in matches)
+                          ActionChip(
+                            label: Text(v),
+                            onPressed: () => setState(() => chosenSource = v),
+                          ),
+                      ],
+                    )
+                  else if (group != null || heat != null)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        if (group != null)
+                          Chip(label: Text('Category $group · $source')),
+                        if (heat != null) Chip(label: Text(heat!.label)),
+                      ],
+                    ),
+                  if (quoteEnabled)
+                    ExpansionTile(
+                      leading: const Icon(Icons.request_quote_outlined),
+                      subtitle: const Text(
+                        'Area, material and installation rates',
+                      ),
+                      initiallyExpanded:
+                          widget.quote || stage == Activity.quoted,
+                      title: const Text('Quotation'),
+                      children: [
+                        const Text('Enter roof area in Client details.'),
+                        field(rate, 'Sheets · ₹ per sq ft', number: true),
+                        field(
+                          labour,
+                          'Installation · ₹ per sq ft',
+                          number: true,
+                        ),
+                        if (value(area) > 0) ...[
+                          SelectableText(estimate),
+                          TextButton.icon(
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: estimate),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Estimate copied'),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.copy),
+                            label: const Text('Copy estimate'),
+                          ),
+                        ] else
+                          const Text(
+                            'Enter the area to calculate an estimate.',
+                          ),
+                      ],
+                    ),
+                  if (t != null)
+                    ExpansionTile(
+                      title: const Text('History'),
+                      children: [
+                        for (final line in t!.history)
+                          ListTile(title: Text(line)),
+                      ],
+                    ),
+                  const SizedBox(height: 6),
+                  if (widget.team != null)
+                    CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Customer agreed to WhatsApp offers'),
+                      value: consent && whatsappPhone(phone.text) != null,
+                      onChanged: whatsappPhone(phone.text) == null
+                          ? null
+                          : (v) => setState(() => consent = v == true),
+                    ),
+                  if (error.isNotEmpty)
+                    Text(error, style: const TextStyle(color: Colors.red)),
+                  FilledButton(
+                    onPressed: save,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(
+                      stage.hours == 0
+                          ? 'Close enquiry'
+                          : t == null
+                          ? 'Save enquiry'
+                          : 'Save changes',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (t != null && widget.allowArchive)
+                    TextButton.icon(
+                      icon: const Icon(Icons.delete_outline, color: red),
+                      label: const Text(
+                        'Move to deleted records',
+                        style: TextStyle(color: red),
+                      ),
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: Text('Remove ${t!.name}?'),
+                            content: const Text(
+                              'Restore it later from Leads → Deleted records. Unsaved changes will be discarded.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(c),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(c, true),
+                                child: const Text('Move to bin'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok == true && mounted)
+                          Navigator.pop(
+                            context,
+                            Task.read({
+                              ...t!.toJson(),
+                              'extras': {
+                                ...t!.extras,
+                                'removedAt': DateTime.now()
+                                    .toUtc()
+                                    .toIso8601String(),
+                                'removedBy':
+                                    widget.team?.state['name'] ?? 'Super Admin',
+                              },
+                            }),
+                          );
+                      },
+                    ),
+                ],
+              );
+              if (bounds.maxWidth < 760)
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [left, right],
+                );
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: left),
+                  const SizedBox(width: 18),
+                  Expanded(child: right),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );

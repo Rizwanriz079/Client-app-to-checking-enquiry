@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 Future<bool> printQuote(String text) async =>
@@ -21,3 +23,10 @@ Future<(String, Uint8List, String)?> pickCatalogue() async {
     result['text'] as String? ?? '',
   );
 }
+
+Future<Uint8List> deflatePage(Uint8List bytes) async =>
+    Uint8List.fromList(zlib.encode(bytes));
+Future<bool> exportPages(Uint8List pdf) async =>
+    await const MethodChannel('ashcrest/document')
+        .invokeMethod<bool>('share', pdf) ??
+    false;

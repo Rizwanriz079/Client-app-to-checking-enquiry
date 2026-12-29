@@ -1,3 +1,6 @@
+import 'dart:typed_data' show BytesBuilder;
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart' as rendering show ScrollCacheExtent;
 
 import 'dart:math' show Random;
@@ -33,6 +36,7 @@ part 'forms.dart';
 part 'operations.dart';
 part 'editor.dart';
 part 'quotation.dart';
+part 'document.dart';
 part 'voice.dart';
 part 'leads.dart';
 part 'style.dart';
@@ -406,7 +410,8 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      constraints: const BoxConstraints(maxWidth: 960),
+      backgroundColor: lookOf(context).paper,
       builder: (context) => Editor(
         team: cloud,
         quote: tab == 3,

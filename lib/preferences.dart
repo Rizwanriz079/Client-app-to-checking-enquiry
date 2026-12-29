@@ -74,43 +74,7 @@ extension _Preferences on _AgendaState {
                   ),
                 );
             return Scaffold(
-              appBar: AppBar(
-                centerTitle: false,
-                title: const Text('Settings'),
-                actions: [
-                  if (widget.team != null)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      onPressed: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: ctx,
-                          builder: (d) => AlertDialog(
-                            title: const Text('Sign out?'),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(d, false),
-                                child: const Text('Cancel'),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.pop(d, true),
-                                child: const Text('Sign out'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed != true || !ctx.mounted) return;
-                        try {
-                          await widget.team!.call('logout');
-                        } finally {
-                          if (ctx.mounted) returnToLogin(ctx);
-                        }
-                      },
-                      child: const Text('Sign out'),
-                    ),
-                ],
-              ),
+              appBar: AppBar(centerTitle: false, title: const Text('Settings')),
               body: SafeArea(
                 child: Center(
                   child: ConstrainedBox(
@@ -306,10 +270,45 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ashcrest Roofings 1.14.1',
+                            'Ashcrest Roofings 1.14.2',
                             style: type(12, color: muted),
                           ),
                         ),
+                        const SizedBox(height: 16),
+                        if (widget.team != null)
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                            ),
+                            onPressed: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: ctx,
+                                builder: (d) => AlertDialog(
+                                  title: const Text('Sign out?'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(d, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(d, true),
+                                      child: const Text('Sign out'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed != true || !ctx.mounted) return;
+                              try {
+                                await widget.team!.call('logout');
+                              } finally {
+                                if (ctx.mounted) returnToLogin(ctx);
+                              }
+                            },
+                            icon: const Icon(Icons.logout),
+                            label: const Text('Sign out'),
+                          ),
                       ],
                     ),
                   ),

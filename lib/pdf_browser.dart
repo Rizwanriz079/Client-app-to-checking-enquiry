@@ -43,3 +43,22 @@ Future<(String, Uint8List, String)?> pickCatalogue() async {
   final f = await pickMedia(true, catalogue: true);
   return f == null ? null : (f.$1, f.$2, '');
 }
+
+Future<Uint8List> deflatePage(Uint8List bytes) async {
+  final stream = web.Blob([bytes.toJS].toJS).stream().pipeThrough(
+    web.CompressionStream('deflate') as web.ReadableWritablePair,
+  );
+  return (await web.Response(stream).arrayBuffer().toDart).toDart.asUint8List();
+}
+
+Future<bool> exportPages(Uint8List pdf) async {
+  final url = web.URL.createObjectURL(
+    web.Blob([pdf.toJS].toJS, web.BlobPropertyBag(type: 'application/pdf')),
+  );
+  (web.HTMLAnchorElement()
+        ..href = url
+        ..download = 'Quotation.pdf')
+      .click();
+  Timer(const Duration(minutes: 1), () => web.URL.revokeObjectURL(url));
+  return true;
+}
