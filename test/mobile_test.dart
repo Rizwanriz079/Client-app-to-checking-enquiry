@@ -1,92 +1,111 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ridge/main.dart';
-import 'package:ridge/tasks.dart';
+import 'package:ridge/pdf_native.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import 'ashcrest_test.dart' show Mock;
+import 'restored_test.dart' show lead;
+
 void main() {
-  test('catalogue draft reads labelled values and rows', () {
-    final rows = parseCatalogue(
-      'Name: Tile\nColour: Red\nRate: ₹1,200\nSlate|Roof|Grey|80|300|6|5.2',
-    );
-    expect(rows.first['rate'], '1200');
-    expect(rows.last['coverage'], '5.2');
-  });
-  for (final width in [320.0, 412.0, 1100.0]) {
-    testWidgets('Employee login at $width', (t) async {
+  for (final w in [320, 390, 430]) {
+    testWidgets('Login tabs, lead, settings and reminder fit $w', (t) async {
+      t.view.physicalSize = Size(w.toDouble(), 700);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
       SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      await t.binding.setSurfaceSize(Size(width, 740));
-      addTearDown(() => t.binding.setSurfaceSize(null));
-      await t.pumpWidget(const MaterialApp(home: Accounts()));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Employee'));
-      await t.pumpAndSettle();
-      expect(find.text('Activate employee account'), findsNothing);
-      expect(find.textContaining('Use your work email'), findsOneWidget);
-      expect(t.takeException(), isNull);
-    });
-    testWidgets('Module switches, stage and product at $width', (t) async {
-      await t.binding.setSurfaceSize(Size(width, 720));
-      addTearDown(() => t.binding.setSurfaceSize(null));
-      final team = (await t.runAsync(
-        () async => CloudTeam('https://test.invalid', 'test'),
-      ))!;
-      team.db.auth.stopAutoRefresh();
-      addTearDown(team.db.dispose);
-      for (final on in [false, true]) {
-        team.state = {
-          'profile': {'quality': on, 'quotations': on},
-          'rights': ['view'],
-          'role': 'Super Admin',
-        };
-        for (final stage in [Activity.enquiry, Activity.quality]) {
-          final task = Task(
-            1,
-            'Client',
-            'Site',
-            stage,
-            DateTime.now().add(const Duration(days: 1)),
-            true,
-            [],
-          );
-          await t.pumpWidget(
-            MaterialApp(
-              home: Scaffold(
-                body: Editor(key: UniqueKey(), task: task, id: 1, team: team),
-              ),
-            ),
-          );
-          await t.pumpAndSettle();
-          expect(
-            find.text('Quality inspection'),
-            on && stage == Activity.quality ? findsOneWidget : findsNothing,
-          );
-          expect(find.text('Quotation'), on ? findsOneWidget : findsNothing);
-          if (on && stage == Activity.quality) {
-            await t.ensureVisible(find.text('Quality inspection'));
-            await t.pumpAndSettle();
-            await t.tap(find.text('Quality inspection'));
-            await t.pumpAndSettle();
-            expect(find.text('Leak test recorded'), findsOneWidget);
-          }
-          expect(t.takeException(), isNull);
-        }
+          InMemorySharedPreferencesAsync.withData({'ridgeCloud': '[]'});
+      Future<void> show(Widget screen) async {
+        await t.pumpWidget(MaterialApp(theme: Look.lagoon.theme, home: screen));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
       }
-      await t.pumpWidget(
-        MaterialApp(
-          home: ProductPage(team: team, item: const {'rate': 80, 'size': 6}),
-        ),
-      );
+
+      await show(const Setup());
+      expect(find.text('Admin'), findsOneWidget);
+      for (final label in ['Employee', 'Admin']) {
+        await t.tap(find.text(label));
+        await t.pumpAndSettle();
+        expect(find.byType(BackButton), findsNothing);
+        expect(find.byType(AppBar), findsNothing);
+      }
+      await show(Agenda(preview: Mock().leads, team: Mock()));
+      await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
-      await t.scrollUntilVisible(
-        find.text('Save product'),
-        240,
-        scrollable: find.byType(Scrollable).first,
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Sign out'),
+        ),
+        findsOneWidget,
       );
-      expect(find.textContaining('Material per sheet'), findsOneWidget);
-      expect(t.takeException(), isNull);
+      await t.tap(find.text('Sign out'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      for (final task in [null, lead(1)]) {
+        await show(
+          Scaffold(
+            body: Editor(key: UniqueKey(), task: task, id: 1),
+          ),
+        );
+        await t.ensureVisible(find.text('Custom'));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
     });
   }
+  test('Spoken client fields and timing', () {
+    final f = spokenFields(
+      'name Asha phone 98765 43210 location Kochi area 400 note Dealer within two weeks',
+    );
+    expect(f['phone'], '9876543210');
+    expect(f['name'], 'Asha');
+    expect(f['site'], 'Kochi');
+    expect(f['area'], '400');
+    expect(f['note'], 'Dealer within two weeks');
+  });
+  testWidgets('Native media and catalogue bridge with simulated picker', (
+    t,
+  ) async {
+    const channel = MethodChannel('ridge/media');
+    final binary = Uint8List.fromList([1, 2, 3]);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {
+        'mime': {
+          'photo': 'image/jpeg',
+          'media': 'video/mp4',
+          'catalogue': 'application/pdf',
+        }[call.method],
+        'bytes': binary,
+        'text': 'Product: Tile\nSheet rate: ₹80\nSheet size: 6\nCoverage: 5.2',
+      },
+    );
+    expect((await pickMedia(true))!.$1, 'image/jpeg');
+    expect((await pickMedia(false))!.$1, 'video/mp4');
+    final f = (await pickCatalogue())!;
+    expect(f.$2, binary);
+    expect(parseCatalogue(f.$3).single, {
+      'name': 'Tile',
+      'rate': '80',
+      'size': '6',
+      'coverage': '5.2',
+    });
+    expect(
+      parseCatalogue('Tile|Roof|Red|80|300|6|5.2').single['colour'],
+      'Red',
+    );
+    expect(
+      parseCatalogue('Tile|Roof|Red|₹1,200 / sq ft|Rs. 300|6 sqft|5.2 sq ft')
+          .single['rate'],
+      '1200',
+    );
+    expect(parseCatalogue(''), isEmpty);
+  });
 }

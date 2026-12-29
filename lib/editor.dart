@@ -260,7 +260,9 @@ class _EditorState extends State<Editor> {
       padding: const EdgeInsets.only(top: 12),
       child: TextField(
         controller: c,
-        keyboardType: number
+        keyboardType: c == phone
+            ? TextInputType.phone
+            : number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         onChanged: (_) => setState(() {
@@ -296,10 +298,12 @@ class _EditorState extends State<Editor> {
         field(site, 'Location'),
         field(project, 'Project'),
         ExpansionTile(
+          tilePadding: EdgeInsets.zero,
           title: Text('Source · $source'),
           children: [
             DropdownButtonFormField<String>(
               key: ValueKey(source),
+              isExpanded: true,
               initialValue: source,
               items: [
                 for (final v in [
@@ -341,24 +345,23 @@ class _EditorState extends State<Editor> {
         : 0;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        18,
-        6,
-        18,
+        16,
+        14,
+        16,
         MediaQuery.viewInsetsOf(context).bottom + 32,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: BackButton(onPressed: () => Navigator.pop(context)),
-          ),
-          if (widget.team?.voice ?? true)
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Say name, phone, location and area'),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t == null ? 'New enquiry' : 'Set reminder',
+                  style: heading,
                 ),
+              ),
+              if (widget.team?.voice ?? true)
                 Mic(
                   team: widget.team,
                   onText: (v) => setState(() {
@@ -377,74 +380,76 @@ class _EditorState extends State<Editor> {
                       consent = false;
                   }),
                 ),
-              ],
-            ),
-          Text(t == null ? 'New enquiry' : 'Set reminder', style: heading),
-          if (t == null)
-            fields
-          else
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: lookOf(context).soft,
-                radius: 25,
-                child: Text(t!.name.characters.first.toUpperCase()),
-              ),
-              title: Text(
-                t!.name,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
+              CloseButton(onPressed: () => Navigator.pop(context)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          box(context, [
+            if (t == null)
+              fields
+            else
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: lookOf(context).soft,
+                  radius: 25,
+                  child: Text(t!.name.characters.first.toUpperCase()),
                 ),
-              ),
-              subtitle: Text(
-                t!.location.isEmpty ? 'Edit client details' : t!.location,
-              ),
-              children: [fields],
-            ),
-          if (t != null)
-            Wrap(
-              spacing: 4,
-              children: [
-                TextButton.icon(
-                  onPressed: () => contact(context, t!),
-                  icon: const Icon(Icons.call_outlined, size: 18),
-                  label: const Text('Call'),
-                ),
-                TextButton.icon(
-                  onPressed: () async {
-                    final n = whatsappPhone(t!.phone);
-                    var ok = false;
-                    if (n != null) {
-                      try {
-                        ok = await launchUrl(
-                          Uri.https('wa.me', '/$n'),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      } catch (_) {}
-                    }
-                    if (!ok && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Check the saved phone number and WhatsApp.',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.chat_outlined, size: 18),
-                  label: const Text('WhatsApp'),
-                ),
-                if (widget.openQuote != null)
-                  TextButton.icon(
-                    onPressed: widget.openQuote,
-                    icon: const Icon(Icons.description_outlined, size: 18),
-                    label: const Text('Quote'),
+                title: Text(
+                  t!.name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
-              ],
-            ),
-          const SizedBox(height: 15),
+                ),
+                subtitle: Text(
+                  t!.location.isEmpty ? 'Edit client details' : t!.location,
+                ),
+                children: [fields],
+              ),
+            if (t != null)
+              Wrap(
+                spacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => contact(context, t!),
+                    icon: const Icon(Icons.call_outlined, size: 18),
+                    label: const Text('Call'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final n = whatsappPhone(t!.phone);
+                      var ok = false;
+                      if (n != null) {
+                        try {
+                          ok = await launchUrl(
+                            Uri.https('wa.me', '/$n'),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        } catch (_) {}
+                      }
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Check the saved phone number and WhatsApp.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.chat_outlined, size: 18),
+                    label: const Text('WhatsApp'),
+                  ),
+                  if (widget.openQuote != null)
+                    TextButton.icon(
+                      onPressed: widget.openQuote,
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: const Text('Quote'),
+                    ),
+                ],
+              ),
+          ], pad: 14),
           box(context, [
             section(context, Icons.event_outlined, 'Expected work start'),
             TextField(
@@ -453,7 +458,7 @@ class _EditorState extends State<Editor> {
               decoration: const InputDecoration(
                 labelText: 'Start in',
                 hintText: '4 weeks or 45 days',
-                helperText: 'From the enquiry date. Or enter an activity note.',
+                helperText: 'For example, 4 weeks or 45 days.',
                 helperMaxLines: 2,
               ),
             ),
@@ -484,150 +489,160 @@ class _EditorState extends State<Editor> {
                 expected == null ? 'Pick expected date' : fullDay(expected!),
               ),
             ),
-            const SizedBox(height: 15),
-          ], pad: 12),
-          section(context, Icons.event_note_outlined, 'Activity & follow-up'),
-          DropdownButtonFormField<Activity>(
-            isExpanded: true,
-            initialValue: stage,
-            decoration: const InputDecoration(labelText: 'Latest activity'),
-            items: [
-              for (final a in Activity.values)
-                if ((a.hours > 0 || a == Activity.rejected || a == stage) &&
-                    (qcEnabled || a != Activity.quality || a == stage) &&
-                    (quoteEnabled || a != Activity.quoted || a == stage))
-                  DropdownMenuItem(
-                    value: a,
-                    child: Text(
-                      (!qcEnabled && a == Activity.quality ||
-                              !quoteEnabled && a == Activity.quoted)
-                          ? 'Previous activity'
-                          : a.label,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-            ],
-            onChanged: (a) => setState(() {
-              stage = a!;
-              custom = null;
-              hours = null;
-              error = '';
-            }),
-          ),
-          if (stage.hours > 0) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                'Remind me in',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
-              ),
-            ),
-            LayoutBuilder(
-              builder: (_, b) => Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final h in [4, 5, 13, 24, 36, 0])
-                    SizedBox(
-                      width: (b.maxWidth - 10) / 2,
-                      child: OutlinedButton(
-                        onPressed: () => h == 0
-                            ? pick()
-                            : setState(() {
-                                custom = null;
-                                hours = h;
-                                error = '';
-                              }),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 46),
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          backgroundColor: selected == h
-                              ? lookOf(context).main
-                              : Colors.white,
-                          foregroundColor: selected == h
-                              ? Colors.white
-                              : Colors.black87,
-                          side: BorderSide(
-                            color: selected == h
-                                ? lookOf(context).main
-                                : Colors.black26,
-                          ),
-                        ),
-                        child: Wrap(
-                          spacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              h == 0 ? 'Custom' : '$h hours',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (selected == h)
-                              const Icon(Icons.check, size: 20),
-                          ],
-                        ),
+          ], pad: 14),
+          box(context, [
+            section(context, Icons.event_note_outlined, 'Activity & follow-up'),
+            DropdownButtonFormField<Activity>(
+              isExpanded: true,
+              initialValue: stage,
+              decoration: const InputDecoration(labelText: 'Latest activity'),
+              items: [
+                for (final a in Activity.values)
+                  if ((a.hours > 0 || a == Activity.rejected || a == stage) &&
+                      (qcEnabled || a != Activity.quality || a == stage) &&
+                      (quoteEnabled || a != Activity.quoted || a == stage))
+                    DropdownMenuItem(
+                      value: a,
+                      child: Text(
+                        (!qcEnabled && a == Activity.quality ||
+                                !quoteEnabled && a == Activity.quoted)
+                            ? 'Previous activity'
+                            : a.label,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                ],
-              ),
+              ],
+              onChanged: (a) => setState(() {
+                stage = a!;
+                custom = null;
+                hours = null;
+                error = '';
+              }),
             ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final n in [1, 7])
-                  ActionChip(
-                    label: Text(
-                      n == 1 ? 'Tomorrow, 10 AM' : 'In a week, 10 AM',
-                    ),
-                    onPressed: () => setState(() {
+            if (stage.hours > 0) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'Remind me in',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
+                ),
+              ),
+              LayoutBuilder(
+                builder: (_, b) => Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final h in [4, 5, 13, 24, 36, 0])
+                      SizedBox(
+                        width:
+                            b.maxWidth < 240 ||
+                                MediaQuery.textScalerOf(context).scale(14) > 19
+                            ? b.maxWidth
+                            : (b.maxWidth - 10) / 2,
+                        child: OutlinedButton(
+                          onPressed: () => h == 0
+                              ? pick()
+                              : setState(() {
+                                  custom = null;
+                                  hours = h;
+                                  error = '';
+                                }),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 46),
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            backgroundColor: selected == h
+                                ? lookOf(context).main
+                                : Colors.white,
+                            foregroundColor: selected == h
+                                ? Colors.white
+                                : Colors.black87,
+                            side: BorderSide(
+                              color: selected == h
+                                  ? lookOf(context).main
+                                  : Colors.black26,
+                            ),
+                          ),
+                          child: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                h == 0 ? 'Custom' : '$h hours',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (selected == h)
+                                const Icon(Icons.check, size: 20),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                key: ValueKey(custom),
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Quick schedule'),
+                hint: const Text('Choose a 10 AM slot'),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Tomorrow, 10 AM')),
+                  DropdownMenuItem(value: 7, child: Text('In a week, 10 AM')),
+                ],
+                onChanged: (n) {
+                  if (n != null)
+                    setState(() {
                       custom = DateTime(now.year, now.month, now.day + n, 10);
                       hours = null;
                       error = '';
-                    }),
-                  ),
-              ],
-            ),
-            ListTile(
-              subtitle: Text(fullDay(when)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                    });
+                },
               ),
-              tileColor: lookOf(context).soft,
-              contentPadding: EdgeInsets.zero,
-              onTap: pick,
-              trailing: const Icon(Icons.edit_calendar_outlined),
-              leading: CircleAvatar(
-                backgroundColor: lookOf(context).soft,
-                child: Icon(
-                  Icons.notifications_none,
-                  color: lookOf(context).main,
+              const SizedBox(height: 12),
+              ListTile(
+                subtitle: Text(fullDay(when)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                tileColor: lookOf(context).soft,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                onTap: pick,
+                trailing: const Icon(Icons.edit_calendar_outlined),
+                leading: MediaQuery.sizeOf(context).width < 380
+                    ? null
+                    : CircleAvatar(
+                        backgroundColor: lookOf(context).soft,
+                        child: Icon(
+                          Icons.notifications_none,
+                          color: lookOf(context).main,
+                        ),
+                      ),
+                title: Text(
+                  '${when.isBefore(now) ? "Overdue · " : ""}$date at ${clockText(when)}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-              title: Text(
-                '${when.isBefore(now) ? "Overdue · " : ""}$date at ${clockText(when)}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: Colors.white,
+                activeTrackColor: lookOf(context).main,
+                title: const Text(
+                  'Repeat if still pending',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('Every 24 hours while pending'),
+                value: daily,
+                onChanged: (v) => setState(() => daily = v),
               ),
-            ),
-            const Divider(),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: Colors.white,
-              activeTrackColor: lookOf(context).main,
-              title: const Text(
-                'Repeat if still pending',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Every 24 hours while pending'),
-              value: daily,
-              onChanged: (v) => setState(() => daily = v),
-            ),
-          ],
-
+            ],
+          ], pad: 14),
           if (t != null && t!.open && stage.hours > 0)
             OutlinedButton(
               onPressed: () {

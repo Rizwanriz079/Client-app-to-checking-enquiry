@@ -370,7 +370,24 @@ List<Data> parseCatalogue(String input) {
 
   for (final line in const LineSplitter().convert(input)) {
     final parts = line.split(RegExp(r'[|\t]')).map((v) => v.trim()).toList();
-    if (parts.length == 7 && double.tryParse(parts[3]) != null) {
+    if (parts.length == 7 && parts.first.isNotEmpty) {
+      for (var i = 3; i < 7; i++) {
+        parts[i] = parts[i]
+            .replaceAll(',', '')
+            .replaceFirst(
+              RegExp(r'^(?:₹|INR|Rs\.?)\s*', caseSensitive: false),
+              '',
+            )
+            .replaceFirst(
+              RegExp(
+                r'\s*(?:/\s*|per\s+)?sq\.?\s*ft\.?$',
+                caseSensitive: false,
+              ),
+              '',
+            )
+            .trim();
+      }
+      if (double.tryParse(parts[3]) == null) continue;
       flush();
       rows.add(Data.fromIterables(productKeys, parts));
       continue;
@@ -385,6 +402,10 @@ List<Data> parseCatalogue(String input) {
           'color': 'colour',
           'sheet size': 'size',
           'sheet rate': 'rate',
+          'roof category': 'category',
+          'labour rate': 'labour',
+          'price per sq ft': 'rate',
+          'effective coverage': 'coverage',
           'labor': 'labour',
         }[label] ??
         label;

@@ -751,11 +751,13 @@ extension _Workspace on _AgendaState {
                         children: [
                           Expanded(child: person(t)),
                           if (tab == 1 &&
-                              MediaQuery.sizeOf(context).width >= 350)
+                              MediaQuery.sizeOf(context).width >= 390)
                             badge,
                           control(t),
                         ],
                       ),
+                      if (tab == 1 && MediaQuery.sizeOf(context).width < 390)
+                        Align(alignment: Alignment.centerLeft, child: badge),
                       const SizedBox(height: 10),
                       Padding(
                         padding: const EdgeInsets.only(right: 8),

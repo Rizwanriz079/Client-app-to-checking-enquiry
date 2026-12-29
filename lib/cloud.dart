@@ -107,7 +107,9 @@ class CloudTeam extends Team {
         if (e.code == 'email_not_confirmed') {
           throw ConfirmEmail();
         }
-        if (e.code != 'invalid_credentials' || password.length < 12) {
+        if (mode == 'login' ||
+            e.code != 'invalid_credentials' ||
+            password.length < 12) {
           rethrow;
         }
         final response = await db.auth.signUp(email: email, password: password);

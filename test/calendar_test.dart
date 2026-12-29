@@ -79,7 +79,7 @@ void main() {
         find.descendant(of: find.byType(Dialog), matching: find.text('First')),
       );
       expect(find.byType(Editor), findsOneWidget);
-      await tap(find.byType(BackButton));
+      await tap(find.byType(CloseButton));
       await tap(find.text('All dates'));
       await tap(find.text('Yesterday'));
       expect(find.text('Leads · 1'), findsOneWidget);

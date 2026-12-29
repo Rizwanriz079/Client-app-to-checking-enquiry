@@ -50,6 +50,9 @@ enum Look {
         ),
       ),
       listTileTheme: ListTileThemeData(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+        horizontalTitleGap: 12,
+        minLeadingWidth: 24,
         iconColor: main,
         titleTextStyle: const TextStyle(
           color: ink,

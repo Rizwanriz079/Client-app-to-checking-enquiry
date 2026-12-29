@@ -302,7 +302,9 @@ class _AccountsState extends State<Accounts> {
           ? {'view', 'create', 'edit'}
           : readRights(data!).where(grants.containsKey).toSet();
       for (final k in fields.keys) {
-        if (k != 'url' && k != 'key') {
+        if (k != 'url' &&
+            k != 'key' &&
+            !(k == 'login' && (m == 'login' || m == 'join'))) {
           fields[k]!.text = data?[k]?.toString() ?? '';
         }
       }
@@ -343,6 +345,14 @@ class _AccountsState extends State<Accounts> {
         ),
       ),
       autocorrect: false,
+      keyboardType: ['login', 'email'].contains(k)
+          ? TextInputType.emailAddress
+          : k == 'phone'
+          ? TextInputType.phone
+          : null,
+      textInputAction: k == 'login'
+          ? TextInputAction.next
+          : TextInputAction.done,
       obscureText: k == 'password' && !showPassword,
       decoration: InputDecoration(
         labelText: label,
@@ -497,11 +507,11 @@ class _AccountsState extends State<Accounts> {
   Widget build(BuildContext context) {
     final t = team;
     final title = {
-      'login': 'Team sign in',
+      'login': '',
       'register': ownerStep ? 'Super Admin' : 'Register company',
       'employees': 'Employees',
       'access': 'Access control',
-      'join': 'Team sign in',
+      'join': '',
       'catalogue': 'Roofing catalogue',
       'dashboard': t?.admin == true ? 'Company dashboard' : 'Sales dashboard',
       'data': 'Data tools',
@@ -510,32 +520,37 @@ class _AccountsState extends State<Accounts> {
       'permissions': 'Access control',
     }[mode]!;
     final registering = mode == 'register';
+    final signingIn = mode == 'login' || mode == 'join';
     return PopScope(
       canPop:
           mode != "permissions" &&
-          !(team == null && mode != widget.start) &&
+          !(team == null &&
+              mode != widget.start &&
+              widget.start == 'register') &&
           !busy &&
           !(registering && ownerStep),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !busy) previous();
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(title),
+        appBar: signingIn
+            ? null
+            : AppBar(
+                title: Text(title),
 
-          automaticallyImplyLeading: false,
-          leading: t == null && !ownerStep && mode == widget.start
-              ? null
-              : BackButton(onPressed: previous),
-        ),
+                automaticallyImplyLeading: false,
+                leading: t == null && !ownerStep && mode == widget.start
+                    ? null
+                    : BackButton(onPressed: previous),
+              ),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 580),
               child: ListView(
                 shrinkWrap: t == null,
-                key: ValueKey('$mode-$ownerStep'),
-                padding: const EdgeInsets.all(20),
+                key: ValueKey(signingIn ? 'auth' : '$mode-$ownerStep'),
+                padding: const EdgeInsets.all(16),
                 children: [
                   if (t != null &&
                       t.admin &&
@@ -674,32 +689,14 @@ class _AccountsState extends State<Accounts> {
                               : 'Enter your business contact information.',
                         )
                       else ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: Image.asset(
-                            'assets/kerala.png',
-                            height: 140,
-                            fit: BoxFit.cover,
-                          ),
+                        const Center(child: AshMark(60)),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Ashcrest Roofings',
+                          textAlign: TextAlign.center,
+                          style: type(24, weight: FontWeight.w700),
                         ),
                         const SizedBox(height: 22),
-                        Row(
-                          children: [
-                            const AshMark(42),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Ashcrest Roofings',
-                                style: type(22, weight: FontWeight.w700),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          'Sign in to your workspace',
-                          style: type(15, color: muted),
-                        ),
-                        const SizedBox(height: 18),
                         box(context, [
                           Row(
                             children: [
@@ -707,12 +704,22 @@ class _AccountsState extends State<Accounts> {
                                 Expanded(
                                   child: mode == m
                                       ? FilledButton(
+                                          style: FilledButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                          ),
                                           onPressed: () {},
                                           child: Text(
                                             m == 'login' ? 'Admin' : 'Employee',
                                           ),
                                         )
                                       : TextButton(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                          ),
                                           onPressed: busy
                                               ? null
                                               : () => select(m),
@@ -726,8 +733,8 @@ class _AccountsState extends State<Accounts> {
                         ], pad: 5),
                         Text(
                           mode == 'login'
-                              ? 'For Super Admin and Admin accounts'
-                              : 'Use your work email. On your first visit, choose a password of at least 12 characters.',
+                              ? 'Use your Admin or Super Admin email.'
+                              : 'Use your work email. First time? Set a password with 12 or more characters.',
                           style: type(14, color: muted),
                         ),
                       ],
@@ -837,7 +844,10 @@ class _AccountsState extends State<Accounts> {
                       field('name', 'Super Admin name'),
                     if (t == null && (!registering || ownerStep)) ...[
                       field('login', 'Login email'),
-                      field('password', 'Password · 12+ characters'),
+                      field(
+                        'password',
+                        signingIn ? 'Password' : 'Password · 12+ characters',
+                      ),
                     ],
                     if (mode == 'permissions') ...[
                       Text(person, style: heading),
@@ -870,8 +880,8 @@ class _AccountsState extends State<Accounts> {
                   ],
                   if (registering && !ownerStep)
                     TextButton(
-                      onPressed: busy ? null : () => select('join'),
-                      child: const Text('Access my team'),
+                      onPressed: busy ? null : () => select('login'),
+                      child: const Text('Already registered? Sign in'),
                     ),
                   if (t == null && !registering)
                     TextButton(

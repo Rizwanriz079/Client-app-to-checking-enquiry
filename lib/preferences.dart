@@ -74,7 +74,43 @@ extension _Preferences on _AgendaState {
                   ),
                 );
             return Scaffold(
-              appBar: AppBar(title: const Text('Settings')),
+              appBar: AppBar(
+                centerTitle: false,
+                title: const Text('Settings'),
+                actions: [
+                  if (widget.team != null)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: () async {
+                        final confirmed = await showDialog<bool>(
+                          context: ctx,
+                          builder: (d) => AlertDialog(
+                            title: const Text('Sign out?'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(d, false),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(d, true),
+                                child: const Text('Sign out'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !ctx.mounted) return;
+                        try {
+                          await widget.team!.call('logout');
+                        } finally {
+                          if (ctx.mounted) returnToLogin(ctx);
+                        }
+                      },
+                      child: const Text('Sign out'),
+                    ),
+                ],
+              ),
               body: SafeArea(
                 child: Center(
                   child: ConstrainedBox(
@@ -136,17 +172,6 @@ extension _Preferences on _AgendaState {
                                 ),
                               ),
                           ], pad: 0),
-                        if (widget.team != null)
-                          TextButton(
-                            onPressed: () async {
-                              try {
-                                await widget.team!.call('logout');
-                              } finally {
-                                if (ctx.mounted) returnToLogin(ctx);
-                              }
-                            },
-                            child: const Text('Sign out'),
-                          ),
                         if (widget.team?.admin == true)
                           AdminTools(widget.team!, () {
                             if (mounted) {
@@ -281,7 +306,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ashcrest Roofings 1.14.0',
+                            'Ashcrest Roofings 1.14.1',
                             style: type(12, color: muted),
                           ),
                         ),
