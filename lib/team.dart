@@ -15,14 +15,13 @@ class Team {
   bool can(String right) => state['rights'].contains(right);
   bool get admin => state['role'] == 'Super Admin';
   String get brand => state['profile']['company'];
-  List<Data> get activeRows =>
-      List<Data>.from(state['tasks'])
-          .where((r) => r['extras']?['removedAt'] == null)
-          .toList();
+  List<Data> get activeRows => List<Data>.from(
+    state['tasks'],
+  ).where((r) => r['extras']?['removedAt'] == null).toList();
   List<Data> get archivedRows => admin
-      ? List<Data>.from(state['tasks'])
-            .where((r) => r['extras']?['removedAt'] is String)
-            .toList()
+      ? List<Data>.from(
+          state['tasks'],
+        ).where((r) => r['extras']?['removedAt'] is String).toList()
       : [];
   List<Task> get leads => activeRows.map(Task.read).toList();
   Future<void> recover(Data r, bool purge) async {
@@ -201,7 +200,8 @@ class _AccountsState extends State<Accounts> {
     ].any((k) => fields[k]?.text.trim().isEmpty ?? true);
     if (missing || !validEmail(fields['email']?.text ?? '')) {
       setState(
-        () => error = 'Enter the company name, address, phone and a valid business email.',
+        () => error =
+            'Enter the company name, address, phone and a valid business email.',
       );
       return;
     }
@@ -221,12 +221,8 @@ class _AccountsState extends State<Accounts> {
       select('company', team!.state['profile']);
     }
     if (team == null) {
-      fields['url'] = TextEditingController(
-        text: projectUrl,
-      );
-      fields['key'] = TextEditingController(
-        text: projectKey,
-      );
+      fields['url'] = TextEditingController(text: projectUrl);
+      fields['key'] = TextEditingController(text: projectKey);
       SharedPreferencesAsync().getString('ridgeCloud').then((value) {
         if (mounted && value != null && fields['url']!.text.isEmpty) {
           final a = jsonDecode(value);
@@ -417,20 +413,36 @@ class _AccountsState extends State<Accounts> {
       try {
         try {
           await t.authenticate(mode, d);
-        } on ConfirmEmail {
+        } on ConfirmEmail catch (confirmation) {
           if (!mounted) {
             await t.db.dispose();
             return;
           }
-          if (!await verifyMail(context, t, d['login'] as String, false)) {
+          if (!await verifyMail(
+            context,
+            t,
+            (d['login'] as String).trim(),
+            false,
+            limited: confirmation.limited,
+          )) {
             await t.db.dispose();
             return;
           }
-          t.state = await t.call(
-            mode == 'register' ? 'register' : 'join',
-            mode == 'register' ? d : null,
-          );
         }
+        if (mode != 'register' &&
+            await t.db.rpc('ashcrest_password_pending') == true) {
+          if (!mounted ||
+              !await changeTemporary(context, t, d['password'] as String)) {
+            await t.stop();
+            await t.db.dispose();
+            return;
+          }
+          fields['password']?.clear();
+        }
+        t.state = await t.call(
+          mode == 'register' ? 'register' : 'join',
+          mode == 'register' ? d : null,
+        );
         await t.readFlag();
         final isAdmin =
             t.admin ||
@@ -763,7 +775,7 @@ class _AccountsState extends State<Accounts> {
                         Text(
                           mode == 'login'
                               ? 'Use your Admin or Super Admin email.'
-                              : 'Use your work email. First time? Set a password with 12 or more characters.',
+                              : 'Use your work email and the temporary password for your first sign-in.',
                           style: type(14, color: muted),
                         ),
                       ],
@@ -881,6 +893,11 @@ class _AccountsState extends State<Accounts> {
                     if (mode == 'permissions') ...[
                       Text(person, style: heading),
                       ...assignmentFields(t!),
+                      const ListTile(
+                        leading: Icon(Icons.lock_outline),
+                        title: Text('Theme and app icon'),
+                        subtitle: Text('Super Admin only'),
+                      ),
                       SwitchListTile(
                         title: const Text('Enable login'),
                         value: active,
@@ -930,6 +947,7 @@ class _AccountsState extends State<Accounts> {
                               try {
                                 await client.db.auth.resetPasswordForEmail(
                                   mail,
+                                  redirectTo: emailReturn,
                                 );
                                 if (!context.mounted) return;
                                 if (await verifyMail(

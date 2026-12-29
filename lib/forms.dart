@@ -13,8 +13,9 @@ Widget section(BuildContext c, IconData icon, String title) => Padding(
       Expanded(
         child: Text(
           title,
-          style: Theme.of(c).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
+          style: Theme.of(
+            c,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
       ),
     ],
@@ -40,6 +41,8 @@ Widget box(BuildContext c, List<Widget> children, {double pad = 16}) => Padding(
 );
 
 class ConfirmEmail implements Exception {
+  final bool limited;
+  ConfirmEmail({this.limited = false});
   @override
   String toString() => 'Email verification required';
 }
@@ -48,8 +51,9 @@ Future<bool> verifyMail(
   BuildContext context,
   CloudTeam team,
   String email,
-  bool recovery,
-) async {
+  bool recovery, {
+  bool limited = false,
+}) async {
   String token = '', password = '', error = '';
   bool waiting = false, verified = false;
   return await showDialog<bool>(
@@ -64,10 +68,10 @@ Future<bool> verifyMail(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Enter the code sent to $email.'),
-                    if (!recovery)
+                    if (!verified) Text('Enter the latest code for $email.'),
+                    if (limited)
                       const Text(
-                        'If you received a link, open it and sign in again.',
+                        'Email limit reached. Use a recent code or wait before resending.',
                       ),
                     if (!verified)
                       Padding(
@@ -77,7 +81,7 @@ Future<bool> verifyMail(
                           decoration: const InputDecoration(
                             labelText: 'Email code',
                           ),
-                          onChanged: (v) => token = v.trim(),
+                          onChanged: (v) => update(() => token = v.trim()),
                         ),
                       ),
                     if (recovery)
@@ -112,17 +116,18 @@ Future<bool> verifyMail(
                               await team.db.auth.resend(
                                 type: sb.OtpType.signup,
                                 email: email,
+                                emailRedirectTo: emailReturn,
                               );
                               error = '';
                             } catch (e) {
-                              error = e.toString();
+                              error = 'Unable to resend. Wait and try again.';
                             }
                             if (c.mounted) update(() => waiting = false);
                           },
                     child: const Text('Resend'),
                   ),
                 FilledButton(
-                  onPressed: waiting
+                  onPressed: waiting || (!verified && !validMailCode(token))
                       ? null
                       : () async {
                           update(() => waiting = true);
@@ -136,7 +141,7 @@ Future<bool> verifyMail(
                                 token: token,
                                 type: recovery
                                     ? sb.OtpType.recovery
-                                    : sb.OtpType.signup,
+                                    : sb.OtpType.email,
                               );
                               if (r.session == null) {
                                 throw Exception('Check your code.');
@@ -155,7 +160,11 @@ Future<bool> verifyMail(
                           } catch (e) {
                             if (c.mounted) {
                               update(() {
-                                error = e.toString();
+                                error =
+                                    verified ||
+                                        (recovery && password.length < 12)
+                                    ? 'Choose a different password with at least 12 characters.'
+                                    : 'Check your code. It may have expired.';
                                 waiting = false;
                               });
                             }
@@ -415,9 +424,9 @@ List<Data> parseCatalogue(String input) {
     }
     final v = line.substring(i + 1).trim();
     current[label] = productKeys.skip(3).contains(label)
-        ? RegExp(r'\d+(?:\.\d+)?')
-                  .firstMatch(v.replaceAll(',', ''))
-                  ?.group(0) ??
+        ? RegExp(
+                r'\d+(?:\.\d+)?',
+              ).firstMatch(v.replaceAll(',', ''))?.group(0) ??
               ''
         : v;
   }
@@ -475,4 +484,97 @@ extension _Import on _AccountsState {
       }
     }
   });
+}
+
+bool validMailCode(String value) => RegExp(r'^[0-9]{6,10}$').hasMatch(value);
+
+Future<bool> changeTemporary(
+  BuildContext context,
+  CloudTeam client,
+  String temporary,
+) async {
+  String first = '', second = '', error = '';
+  bool saving = false;
+  return await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => StatefulBuilder(
+          builder: (ctx, refresh) => PopScope(
+            canPop: !saving,
+            child: AlertDialog(
+              title: const Text('Set your password'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Replace your temporary password to open your workspace.',
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      obscureText: true,
+                      enabled: !saving,
+                      decoration: const InputDecoration(
+                        labelText: 'New password',
+                        helperText: '12 or more characters',
+                      ),
+                      onChanged: (v) => first = v,
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      obscureText: true,
+                      enabled: !saving,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm new password',
+                      ),
+                      onChanged: (v) => second = v,
+                    ),
+                    if (error.isNotEmpty)
+                      Text(error, style: const TextStyle(color: Colors.red)),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(ctx, false),
+                  child: const Text('Sign out'),
+                ),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (first != second ||
+                              first == temporary ||
+                              first.length < 12 ||
+                              first.trim().isEmpty) {
+                            refresh(
+                              () => error = first != second
+                                  ? 'Passwords do not match.'
+                                  : 'Choose a different password with at least 12 characters.',
+                            );
+                            return;
+                          }
+                          refresh(() => saving = true);
+                          try {
+                            await client.db.auth.updateUser(
+                              sb.UserAttributes(password: first),
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx, true);
+                          } catch (_) {
+                            if (ctx.mounted)
+                              refresh(() {
+                                saving = false;
+                                error =
+                                    'Could not change password. Check your connection and password policy.';
+                              });
+                          }
+                        },
+                  child: saving ? spinner() : const Text('Save password'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ) ??
+      false;
 }

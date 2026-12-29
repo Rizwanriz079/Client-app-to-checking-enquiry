@@ -44,10 +44,9 @@ List<String> readRights(Data row) {
 
 String staffTitle(Data row) {
   if (row['role'] == 'Super Admin') return 'Super Admin';
-  return readRights(row)
-          .where((r) => r.startsWith('title:'))
-          .firstOrNull
-          ?.substring(6) ??
+  return readRights(
+        row,
+      ).where((r) => r.startsWith('title:')).firstOrNull?.substring(6) ??
       row['role'] ??
       '';
 }
@@ -78,9 +77,9 @@ Departments loadGroups(Team team) => {
       d.key: {
         for (final r in (d.value as Map).entries)
           if (r.key is String && validTitle(r.key) && r.value is List)
-            r.key: List<String>.from(r.value)
-                .where(grants.containsKey)
-                .toList(),
+            r.key: List<String>.from(
+              r.value,
+            ).where(grants.containsKey).toList(),
       },
 };
 
@@ -160,7 +159,8 @@ class _TeamSetupState extends State<TeamSetup> {
   final department = TextEditingController(),
       title = TextEditingController(),
       name = TextEditingController(),
-      email = TextEditingController();
+      email = TextEditingController(),
+      temporary = TextEditingController();
   String dept = '', role = '', error = '', saved = '';
   bool busy = false;
   int step = 3;
@@ -179,7 +179,7 @@ class _TeamSetupState extends State<TeamSetup> {
 
   @override
   void dispose() {
-    for (final c in [department, title, name, email]) {
+    for (final c in [department, title, name, email, temporary]) {
       c.dispose();
     }
     super.dispose();
@@ -301,13 +301,18 @@ class _TeamSetupState extends State<TeamSetup> {
       if (name.text.trim().isEmpty || !validEmail(email.text)) {
         throw Exception('Enter employee name and valid email.');
       }
-      await team.call('invite', {
+      final employee = <String, dynamic>{
         'department': dept,
         'role': role,
         'rights': selected,
         'name': name.text.trim(),
         'login': email.text.trim().toLowerCase(),
-      });
+      };
+      final client = team;
+      if (client is! CloudTeam)
+        throw Exception('Connect to Supabase to add employees.');
+      await client.provision(employee, temporary.text);
+      temporary.clear();
       if (!mounted) return;
       saved = '${name.text.trim()} added to $dept as $role.';
       name.clear();
@@ -478,6 +483,16 @@ class _TeamSetupState extends State<TeamSetup> {
                           ),
                         input(name, 'Employee name'),
                         input(email, 'Employee email'),
+                        TextField(
+                          controller: temporary,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: const InputDecoration(
+                            labelText: 'Temporary password',
+                            helperText: 'At least 12 characters',
+                          ),
+                        ),
                         section(
                           context,
                           Icons.shield_outlined,
@@ -490,7 +505,7 @@ class _TeamSetupState extends State<TeamSetup> {
                         ),
                         const SizedBox(height: 14),
                         const Text(
-                          'Employees choose a password on first sign-in with their work email.',
+                          'Share the temporary password privately. The employee verifies their email and sets a new password on first sign-in.',
                         ),
                       ]),
                     ],

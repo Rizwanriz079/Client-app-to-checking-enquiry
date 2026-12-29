@@ -84,13 +84,71 @@ extension _Preferences on _AgendaState {
                       children: [
                         if (widget.team != null)
                           box(ctx, [
-                            ListTile(
-                              leading: const AshMark(38),
-                              title: Text(widget.team!.brand),
-                              subtitle: Text(
-                                "${widget.team!.state['name']} · ${staffTitle(widget.team!.state)} · $syncStatus",
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                children: [
+                                  const AshMark(42),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          widget.team!.state['name'],
+                                          style: type(
+                                            18,
+                                            weight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        Text(
+                                          widget.team!.brand,
+                                          style: type(14, color: muted),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Wrap(
+                                          spacing: 10,
+                                          runSpacing: 4,
+                                          children: [
+                                            Text(
+                                              staffTitle(widget.team!.state),
+                                              style: type(14, color: teal),
+                                            ),
+                                            Text(
+                                              syncStatus,
+                                              style: type(13, color: muted),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                            if (!widget.team!.admin) ...[
+                              const Divider(height: 1),
+                              ExpansionTile(
+                                leading: const Icon(Icons.shield_outlined),
+                                title: const Text('My permissions'),
+                                subtitle: Text(
+                                  widget.team!.state['department'] ?? 'Team',
+                                ),
+                                children: [
+                                  for (final item in grants.entries)
+                                    if (widget.team!.can(item.key))
+                                      ListTile(
+                                        dense: true,
+                                        leading: const Icon(
+                                          Icons.check,
+                                          color: teal,
+                                        ),
+                                        title: Text(item.value),
+                                      ),
+                                ],
+                              ),
+                            ],
                             if (widget.team!.can('export') ||
                                 (widget.team!.can('import') &&
                                     widget.team!.can('create')))
@@ -145,28 +203,29 @@ extension _Preferences on _AgendaState {
                             }
                             if (ctx.mounted) update(() {});
                           }),
-                        Material(
-                          borderRadius: BorderRadius.circular(16),
-                          color: Colors.white,
-                          child: ListTile(
-                            leading: const Icon(Icons.palette_outlined),
-                            title: const Text('Appearance'),
-                            subtitle: Text(lookOf(ctx).label),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => selectLook(ctx),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        if (!kIsWeb) ...[
-                          ListTile(
-                            leading: const Icon(Icons.apps),
-                            title: const Text('App icon'),
-                            subtitle: const Text('Change the home screen icon'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => chooseLauncher(ctx),
-                          ),
-                          const SizedBox(height: 12),
+                        if (widget.team?.admin == true) ...[
+                          const SizedBox(height: 16),
+                          box(ctx, [
+                            ListTile(
+                              leading: const Icon(Icons.palette_outlined),
+                              title: const Text('Appearance'),
+                              subtitle: Text(lookOf(ctx).label),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => selectLook(ctx),
+                            ),
+                            if (!kIsWeb) ...[
+                              const Divider(height: 1, indent: 56),
+                              ListTile(
+                                leading: const Icon(Icons.apps),
+                                title: const Text('App icon'),
+                                subtitle: const Text('Home screen style'),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => chooseLauncher(ctx),
+                              ),
+                            ],
+                          ], pad: 0),
                         ],
+                        const SizedBox(height: 20),
                         Text('Reminders', style: heading),
                         const SizedBox(height: 12),
                         Material(

@@ -1,6 +1,9 @@
 part of 'main.dart';
 
-// The confirmation link verifies the email. Users then retry with their password.
+// Email verification uses an in-app code. The link only foregrounds the app.
+const authReturn = 'ashcrestroofings://auth/return';
+String? get emailReturn => kIsWeb ? null : authReturn;
+
 // Never persist the password or an access token in preferences.
 class VerificationStore extends sb.GotrueAsyncStorage {
   final _data = <String, String>{};
@@ -93,7 +96,7 @@ class CloudTeam extends Team {
     final email = (data['login'] as String).trim(),
         password = data['password'] as String;
     if (!validEmail(email)) throw Exception('Enter a valid login email.');
-    if (mode != 'login' && password.length < 12) {
+    if (mode == 'register' && password.length < 12) {
       throw Exception('Use at least 12 password characters');
     }
     if (mode == 'register' &&
@@ -105,23 +108,61 @@ class CloudTeam extends Team {
         await db.auth.signInWithPassword(email: email, password: password);
       } on sb.AuthException catch (e) {
         if (e.code == 'email_not_confirmed') {
+          try {
+            await db.auth.resend(
+              type: sb.OtpType.signup,
+              email: email,
+              emailRedirectTo: emailReturn,
+            );
+          } on sb.AuthException catch (send) {
+            if (send.statusCode != '429') {
+              throw Exception(
+                'Could not send the code. Ask your administrator to check email delivery.',
+              );
+            }
+            throw ConfirmEmail(limited: true);
+          }
           throw ConfirmEmail();
         }
-        if (mode == 'login' ||
+        if (mode != 'register' && e.code == 'invalid_credentials') {
+          throw Exception(
+            'Check your email and password or ask your administrator for access.',
+          );
+        }
+        if (mode != 'register' ||
             e.code != 'invalid_credentials' ||
             password.length < 12) {
           rethrow;
         }
-        final response = await db.auth.signUp(email: email, password: password);
+        final response = await db.auth.signUp(
+          email: email,
+          password: password,
+          emailRedirectTo: emailReturn,
+        );
         if (response.session == null) {
           throw ConfirmEmail();
         }
       }
     }
-    state = await call(
-      mode == 'register' ? 'register' : 'join',
-      mode == 'register' ? data : null,
-    );
+  }
+
+  Future<void> provision(Data employee, String temporary) async {
+    if (!admin) throw Exception('Super Admin only');
+    if (temporary.trim().isEmpty ||
+        temporary.length < 12 ||
+        utf8.encode(temporary).length > 72) {
+      throw Exception('Use at least 12 characters, up to 72 bytes.');
+    }
+    try {
+      await db.functions.invoke(
+        'add-employee',
+        body: {...encodeStaff(employee), 'password': temporary},
+      );
+    } catch (_) {
+      throw Exception(
+        'Could not add employee. Check the email, password policy and server setup.',
+      );
+    }
   }
 
   void subscribe(VoidCallback update, ValueChanged<bool> status) {
@@ -203,11 +244,16 @@ Future<bool> companySetupOpen() async {
   final client = http.Client();
   try {
     final url = projectUrl.trim().replaceFirst(RegExp(r'/+$'), '');
-    final response = await client.post(
-      Uri.parse('$url/rest/v1/rpc/ashcrest_setup_open'),
-      headers: {'apikey': projectKey.trim(), 'Content-Type': 'application/json'},
-      body: '{}',
-    ).timeout(const Duration(seconds: 5));
+    final response = await client
+        .post(
+          Uri.parse('$url/rest/v1/rpc/ashcrest_setup_open'),
+          headers: {
+            'apikey': projectKey.trim(),
+            'Content-Type': 'application/json',
+          },
+          body: '{}',
+        )
+        .timeout(const Duration(seconds: 5));
     return response.statusCode == 200 && jsonDecode(response.body) == true;
   } finally {
     client.close();
