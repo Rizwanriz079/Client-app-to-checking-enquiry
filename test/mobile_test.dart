@@ -10,6 +10,21 @@ import 'ashcrest_test.dart' show Mock;
 import 'restored_test.dart' show lead;
 
 void main() {
+  for (final state in ['empty', 'registered', 'offline']) {
+    testWidgets('Startup with database $state', (t) async {
+      SharedPreferencesAsyncPlatform.instance = state == 'empty'
+          ? InMemorySharedPreferencesAsync.withData({'ridgeCloud': '[]'})
+          : InMemorySharedPreferencesAsync.empty();
+      await t.pumpWidget(MaterialApp(home: Setup(lookup: () async {
+        if (state == 'offline') throw Exception('Network unavailable');
+        return state == 'empty';
+      })));
+      await t.pumpAndSettle();
+      expect(t.widget<Accounts>(find.byType(Accounts)).start,
+          state == 'empty' ? 'register' : 'login');
+    });
+  }
+
   for (final w in [320, 390, 430]) {
     testWidgets('Login tabs, lead, settings and reminder fit $w', (t) async {
       t.view.physicalSize = Size(w.toDouble(), 700);
@@ -24,7 +39,7 @@ void main() {
         expect(t.takeException(), isNull);
       }
 
-      await show(const Setup());
+      await show(Setup(lookup: () async => false));
       expect(find.text('Admin'), findsOneWidget);
       for (final label in ['Employee', 'Admin']) {
         await t.tap(find.text(label));

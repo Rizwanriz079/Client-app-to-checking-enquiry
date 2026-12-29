@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -8,12 +9,14 @@ class Reminders {
   static NotificationDetails details([bool follow = false]) =>
       NotificationDetails(
         android: AndroidNotificationDetails(
-          'ridge_two_notes_v1',
+          'ashcrest_followups_v2',
           'Customer follow-ups',
           importance: Importance.high,
           priority: Priority.high,
-          sound: RawResourceAndroidNotificationSound('ridge_double'),
+          sound: RawResourceAndroidNotificationSound('ashcrest_alert'),
           playSound: true,
+          enableVibration: true,
+          vibrationPattern: Int64List.fromList([0, 280, 180, 280, 180, 350]),
           actions: follow
               ? const [
                   AndroidNotificationAction(
@@ -101,7 +104,7 @@ class Reminders {
   Future<void> test() => plugin.show(
     id: 1,
     title: 'Ashcrest Roofings · Sound test',
-    body: 'One reminder, two notes',
+    body: 'Follow-up alert',
     notificationDetails: details(),
   );
   Future<void> sync(List<Task> tasks, {int hour = 18}) async {
@@ -109,7 +112,7 @@ class Reminders {
     final wanted = {
       for (final a in alerts)
         a.id:
-            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|${a.task.site}',
+            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|alert-v2|${a.task.site}',
     };
     final pending = await plugin.pendingNotificationRequests();
     final unchanged = <int>{};

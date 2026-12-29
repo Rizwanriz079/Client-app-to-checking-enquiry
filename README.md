@@ -28,7 +28,7 @@ Before production, review permissions and validation against direct API use, add
 
 ## Startup and updates
 
-A fresh install opens Register company, with Sign in and Activate employee account on the same screen. A device which previously signed into a team starts at login. Devices with existing offline records but no team login retain the workspace chooser. Back from registration opens the demo and local workspace choices. Local and company records are separate. After email verification, repeat the registration step to create the company. No company is provisioned just by installing the app.
+Apply supabase/migrations/202612300001_company_setup.sql once for this single-company deployment before releasing the client. A fresh install checks the database and opens Admin / Employee login unless the project explicitly permits initial setup. Network failures and a missing migration default to login. Reinstalling, deleting a row or signing out cannot reopen setup. Only an administrative database reset (including truncation of the company table) reopens it. There is no client reset endpoint.
 
 The 1.4.1 Android update uses versionCode 6 and the same preview application ID to preserve existing installs. A normal build uses the production ID. The signing key is not in Git. The bundled icons cover Android launcher densities, iOS app sizes and web. Keep the public Supabase project URL and publishable key separate from any privileged server-side secrets. The 202612270001 migration has already been applied on the configured project. Only apply it to new projects.
 

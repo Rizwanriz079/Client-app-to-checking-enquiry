@@ -188,7 +188,7 @@ extension _Preferences on _AgendaState {
                               if (!kIsWeb)
                                 ListTile(
                                   leading: const Icon(Icons.volume_up_outlined),
-                                  title: const Text('Test two-note alert'),
+                                  title: const Text('Test reminder sound'),
                                   onTap: () => refresh(ask: true, test: true),
                                 ),
                             ],

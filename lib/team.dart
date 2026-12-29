@@ -222,16 +222,10 @@ class _AccountsState extends State<Accounts> {
     }
     if (team == null) {
       fields['url'] = TextEditingController(
-        text: const String.fromEnvironment(
-          'SUPABASE_URL',
-          defaultValue: 'https://snnczwraghdhwctuzcbd.supabase.co',
-        ),
+        text: projectUrl,
       );
       fields['key'] = TextEditingController(
-        text: const String.fromEnvironment(
-          'SUPABASE_PUBLISHABLE_KEY',
-          defaultValue: 'sb_publishable_XnEbWXsuIzNkmtCGk55rMQ_Vs80MaEt',
-        ),
+        text: projectKey,
       );
       SharedPreferencesAsync().getString('ridgeCloud').then((value) {
         if (mounted && value != null && fields['url']!.text.isEmpty) {

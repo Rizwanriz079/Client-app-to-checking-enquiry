@@ -189,22 +189,45 @@ String receipt() {
   return '${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}';
 }
 
+const projectUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://snnczwraghdhwctuzcbd.supabase.co',
+);
+const projectKey = String.fromEnvironment(
+  'SUPABASE_PUBLISHABLE_KEY',
+  defaultValue: 'sb_publishable_XnEbWXsuIzNkmtCGk55rMQ_Vs80MaEt',
+);
+
+// Only an explicit true from the configured project can open registration.
+Future<bool> companySetupOpen() async {
+  final client = http.Client();
+  try {
+    final url = projectUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    final response = await client.post(
+      Uri.parse('$url/rest/v1/rpc/ashcrest_setup_open'),
+      headers: {'apikey': projectKey.trim(), 'Content-Type': 'application/json'},
+      body: '{}',
+    ).timeout(const Duration(seconds: 5));
+    return response.statusCode == 200 && jsonDecode(response.body) == true;
+  } finally {
+    client.close();
+  }
+}
+
 class Setup extends StatefulWidget {
-  const Setup({super.key});
+  final Future<bool> Function() lookup;
+  const Setup({super.key, this.lookup = companySetupOpen});
   @override
   State<Setup> createState() => _SetupState();
 }
 
 class _SetupState extends State<Setup> {
-  late final Future<bool> known = SharedPreferencesAsync()
-      .getString('ridgeCloud')
-      .then((v) => v != null)
-      .catchError((_) => false);
+  late final Future<bool> open = widget.lookup();
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: known,
+    future: open,
     builder: (c, r) => r.connectionState == ConnectionState.done
-        ? Accounts(start: r.data == true ? 'login' : 'register')
+        ? Accounts(start: r.data == true ? 'register' : 'login')
         : const Scaffold(body: Center(child: CircularProgressIndicator())),
   );
 }
