@@ -42,6 +42,7 @@ class CloudTeam extends Team {
           pkceAsyncStorage: VerificationStore(),
         ),
       );
+  bool get leadChat => allowLeadChat(config,admin,state['rights']);
   bool get voice => state['profile']['voice'] == true && can('voice');
   bool localQuotes = false;
   bool get quotes => state['profile']['quotations'] ?? localQuotes;
@@ -284,3 +285,7 @@ void returnToLogin(BuildContext c) {
     (_) => false,
   );
 }
+
+
+bool allowLeadChat(Data config,bool owner,List rights) =>
+    config['leadChat'] != false && (owner || (rights.contains('view') && rights.contains('whatsapp')));

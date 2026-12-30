@@ -232,6 +232,8 @@ extension _Workspace on _AgendaState {
     ),
   );
   Widget bottom() => Material(
+    elevation: 8,
+    shadowColor: look.deep.withValues(alpha:.24),
     color: Colors.white,
     child: SafeArea(
       top: false,
@@ -490,10 +492,8 @@ extension _Workspace on _AgendaState {
     decoration: InputDecoration(
       hintText: 'Search name, phone or location',
       prefixIcon: const Icon(Icons.search, size: 22),
-      suffixIcon: cloud?.voice == false
-          ? null
-          : query.text.isEmpty
-          ? Mic(
+      suffixIcon: query.text.isEmpty
+          ? cloud?.voice == false ? null : Mic(
               team: cloud,
               onText: (v) {
                 query.text = v;
@@ -649,12 +649,32 @@ extension _Workspace on _AgendaState {
     );
   }
 
+  Widget layoutPicker(bool cards, ValueChanged<bool> chooseLayout) => Container(
+    decoration: panel(color:look.soft,radius:14),
+    child:Row(mainAxisSize:MainAxisSize.min, children:[
+      for(final v in [false,true])
+        IconButton(
+          tooltip: v ? 'Card view' : 'List view',
+          onPressed:()=>chooseLayout(v),
+          isSelected: cards==v,
+          style: IconButton.styleFrom(backgroundColor:cards==v ? look.main : Colors.transparent,
+            foregroundColor:cards==v ? Colors.white : look.deep,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(11))),
+          icon:Icon(v ? Icons.grid_view_rounded : Icons.view_list_rounded,size:21)),
+    ]),
+  );
   Widget control(Task t) {
     if (tab == 3 && widget.team?.can('edit') == false) {
       return const SizedBox.shrink();
     }
     final visit = t.stage == Activity.visit;
-    return IconButton(
+    return Row(mainAxisSize: MainAxisSize.min,children:[
+      if(tab==1 && (cloud?.leadChat ?? true))
+        IconButton(tooltip:'WhatsApp',onPressed:()=>openLeadChat(context,t),
+          icon:Container(decoration:panel(color:const Color(0xffe2f7ec),radius:12),
+            padding:const EdgeInsets.all(9),
+            child:const Icon(Icons.chat_outlined,color:Color(0xff087946),size:19))),
+      IconButton(
       tooltip: tab == 3
           ? 'Open quotation'
           : visit
@@ -674,7 +694,7 @@ extension _Workspace on _AgendaState {
           size: 19,
         ),
       ),
-    );
+    )]);
   }
 
   Widget stage(Task t) => Text(
@@ -714,6 +734,32 @@ extension _Workspace on _AgendaState {
 
   Widget record(Task t, DateTime now, bool wide) {
     final badge = tag(t.heat?.label ?? 'Unrated', priority(t.heat));
+    if(tab==1 && (!wide || cardLayout==true)){
+      final cards = cardLayout ?? true;
+      return Container(
+        margin: EdgeInsets.only(bottom: cards ? 12 : 1),
+        decoration: BoxDecoration(color: Colors.white,
+          borderRadius:BorderRadius.circular(cards ? 18 : 4),
+          border:cards ? Border.all(color:line) : null),
+        child:Material(color:Colors.transparent,child:InkWell(
+          borderRadius:BorderRadius.circular(16),onTap:()=>edit(t),
+          child:Padding(padding:EdgeInsets.all(cards ? 14 : 9),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Row(children:[Expanded(child:person(t)),control(t)]),
+              if(cards) const Divider(height:24) else const SizedBox(height:6),
+              Wrap(spacing:10,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+                badge,stage(t),if(!cards) timing(t,now),
+              ]),
+              if(cards)...[
+                const SizedBox(height:10),
+                Row(children:[Expanded(child:Text(t.phone.isEmpty ? 'No phone' : t.phone,
+                  style:type(13,color:muted),overflow:TextOverflow.ellipsis)),Flexible(child:timing(t,now))]),
+              ],
+            ]),
+          ),
+        )),
+      );
+    }
     return Container(
       margin: EdgeInsets.only(bottom: wide ? 0 : 10),
       decoration: panel(border: line, radius: wide ? 0 : 16),
@@ -817,6 +863,7 @@ extension _Workspace on _AgendaState {
                                     style: type(21, weight: FontWeight.w700),
                                   ),
                                 ),
+                                if(tab==1) layoutPicker(cardLayout ?? !wide,changeLayout),
                                 if (tab == 1 && widget.team?.admin == true)
                                   IconButton(
                                     onPressed: bin,
@@ -903,7 +950,7 @@ extension _Workspace on _AgendaState {
                                   ],
                                 ),
                               ),
-                            if (wide && items.isNotEmpty)
+                            if (wide && items.isNotEmpty && !(tab==1 && cardLayout==true))
                               Container(
                                 padding: const EdgeInsets.fromLTRB(
                                   22,
@@ -941,7 +988,7 @@ extension _Workspace on _AgendaState {
                                           ),
                                         ),
                                       ),
-                                    const SizedBox(width: 53),
+                                    SizedBox(width: tab==1 && (cloud?.leadChat ?? true) ? 106 : 53),
                                   ],
                                 ),
                               ),
@@ -955,7 +1002,15 @@ extension _Workspace on _AgendaState {
                           wide ? 32 : 16,
                           20,
                         ),
-                        sliver: SliverList.builder(
+                        sliver: wide && tab==1 && cardLayout==true
+                          ? SliverList.builder(
+                              itemCount:(items.length+1)~/2,
+                              itemBuilder:(_,i)=>Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                Expanded(child:record(items[2*i],now,false)),
+                                const SizedBox(width:14),
+                                Expanded(child:2*i+1<items.length ? record(items[2*i+1],now,false) : const SizedBox.shrink()),
+                              ]))
+                          : SliverList.builder(
                           itemCount: items.length,
                           itemBuilder: (_, i) => record(items[i], now, wide),
                         ),
@@ -970,4 +1025,16 @@ extension _Workspace on _AgendaState {
       ),
     );
   }
+}
+
+
+Future<void> openLeadChat(BuildContext context,Task t) async {
+  final phone=whatsappPhone(t.phone);
+  if(phone!=null){
+    try {
+      if(await launchUrl(Uri.https('wa.me','/$phone'),mode:LaunchMode.externalApplication)) return;
+    } catch (_) {}
+  }
+  if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content:Text(phone==null ? 'Check the phone number and country code.' : 'Could not open WhatsApp.')));
 }

@@ -30,6 +30,7 @@ const grants = {
   'assign': 'Assign leads and jobs',
   'add_staff': 'Add employees in own department (managers only)',
   'voice': 'Voice input',
+  'whatsapp': 'WhatsApp lead shortcut',
   'catalogue': 'Manage catalogue (manager access)',
   'finance': 'Payments and commission',
 };
@@ -556,3 +557,4 @@ class _TeamSetupState extends State<TeamSetup> {
     );
   }
 }
+

@@ -77,6 +77,21 @@ class Agenda extends StatefulWidget {
 }
 
 class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
+  bool? cardLayout;
+  Future<void> changeLayout(bool value) async {
+    setState(() => cardLayout = value);
+    try {
+      await store.setBool('cards.$teamRuleKey', value);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Layout changed for this session only')));
+    }
+  }
+  Future<void> readLayout() async {
+    try {
+      final v = await store.getBool('cards.$teamRuleKey');
+      if (mounted && cardLayout == null && v != null) setState(() => cardLayout = v);
+    } catch (_) {}
+  }
   final service = Reminders();
   String? lastPopup;
   Rules rules = Rules();
@@ -175,6 +190,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    readLayout();
     WidgetsBinding.instance.addObserver(this);
     if (widget.onboarding) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -603,3 +619,4 @@ Future<void> contact(BuildContext context, Task t, {bool map = false}) async {
     );
   }
 }
+

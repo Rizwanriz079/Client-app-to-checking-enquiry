@@ -207,6 +207,16 @@ extension _Preferences on _AgendaState {
                                 ),
                               ),
                           ], pad: 0),
+                        box(ctx, [
+                          ListTile(
+                            title: const Text('Lead layout'),
+                            subtitle: const Text('On this device'),
+                            trailing: layoutPicker(cardLayout ?? (MediaQuery.sizeOf(ctx).width < 980), (v) {
+                              changeLayout(v);
+                              update(() {});
+                            }),
+                          ),
+                        ],pad: 0),
                         if (widget.team?.admin == true)
                           AdminTools(widget.team!, () {
                             if (mounted) {
@@ -504,3 +514,4 @@ extension _Preferences on _AgendaState {
     );
   }
 }
+

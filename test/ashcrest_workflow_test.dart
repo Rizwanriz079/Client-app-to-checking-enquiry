@@ -4,6 +4,26 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test('WhatsApp shortcut respects both admin controls',(){
+    expect(allowLeadChat({},true,[]),isTrue);
+    expect(allowLeadChat({},false,['view']),isFalse);
+    expect(allowLeadChat({},false,['view','whatsapp']),isTrue);
+    expect(allowLeadChat({'leadChat':false},true,[]),isFalse);
+    expect(allowLeadChat({'leadChat':false},false,['view','whatsapp']),isFalse);
+    expect(whatsappPhone('98765 43210'),'919876543210');
+  });
+  test('Calendar trend buckets use non-overlapping periods',(){
+    final end=DateTime(2026,12,30);
+    for(int span=0;span<3;span++){
+      final bins=trendBins([],end,span);
+      expect(bins.length,6);
+      for(final b in bins){
+        expect(bins.where((v)=>v.contains(b.start)).length,1);
+        expect(b.contains(b.end),isFalse);
+      }
+      expect(bins.last.contains(end),isTrue);
+    }
+  });
   test('Remarks use days and calendar months', () {
     final date = DateTime(2026, 12, 30);
     for (final entry in {
@@ -31,3 +51,4 @@ void main() {
     expect(team.canAddStaff, isFalse);
   });
 }
+

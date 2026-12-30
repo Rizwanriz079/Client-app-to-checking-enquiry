@@ -828,7 +828,7 @@ class _AccountsState extends State<Accounts> {
                                   ) ==
                                   true
                               ? 'Enable quotes for your team.'
-                              : 'On this device until company sync is configured.',
+                              : 'Save to apply this to the team.',
                         ),
                         value: quotes,
                         onChanged: (v) => setState(() => quotes = v),
@@ -855,10 +855,12 @@ class _AccountsState extends State<Accounts> {
                               setState(() => config = next);
                           },
                         ),
-                      if (t is CloudTeam && t.state['profile']['crm'] == null)
-                        const Text(
-                          'Templates and default inspector are local until company sync is updated.',
-                        ),
+                      SwitchListTile(
+                        title: const Text('WhatsApp on leads'),
+                        subtitle: const Text('Allow shortcuts for Super Admin and staff selected in Access control.'),
+                        value: config['leadChat'] != false,
+                        onChanged: (v) => setState(() => config['leadChat'] = v),
+                      ),
                       SwitchListTile(
                         title: const Text('Payments'),
                         value: payments,
@@ -1058,3 +1060,4 @@ class AdminTools extends StatelessWidget {
     );
   }
 }
+

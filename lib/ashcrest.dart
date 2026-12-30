@@ -98,7 +98,7 @@ class CompanyReport extends StatefulWidget {
 }
 
 class _CompanyReportState extends State<CompanyReport> {
-  int span = 0;
+  int span = 1;
   @override
   Widget build(BuildContext context) {
     final team = widget.team, range = widget.period;
@@ -108,6 +108,10 @@ class _CompanyReportState extends State<CompanyReport> {
     final owners = {
       for (final row in team.activeRows) row['id']: row['_owner'],
     };
+    final byOwner = <dynamic,List<Task>>{};
+    for(final t in all) {
+      (byOwner[owners[t.id]] ??= <Task>[]).add(t);
+    }
     final staff = List<Data>.from(team.state['users'] ?? []);
     final cloud = team is CloudTeam ? team : null;
     Future<void> show(String title, LeadFilter matches) async {
@@ -257,6 +261,52 @@ class _CompanyReportState extends State<CompanyReport> {
           ),
         ),
         const SizedBox(height: 12),
+        box(context, [
+          Text('Enquiry trends', style: type(17, weight: FontWeight.bold)),
+          const Text('Enquiries by date received'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (i, name) in ['Daily', 'Weekly', 'Monthly'].indexed)
+                ChoiceChip(
+                  label: Text(name),
+                  selected: i == span,
+                  onSelected: (_) => setState(() => span = i),
+                ),
+            ],
+          ),
+          Builder(builder: (_) {
+            final end = range?.end ?? DateTime.now();
+            final bins = trendBins(all,end,span);
+            final peak = bins.fold<int>(1,(n,b)=>b.total>n ? b.total : n);
+            return Column(children:[
+              const SizedBox(height:14),
+              Row(children:[tag('Enquiries',teal),const SizedBox(width:8),tag('Jobs won',const Color(0xffa64c10))]),
+              const SizedBox(height:12),
+              Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+                for(final b in bins)
+                  Expanded(child:InkWell(
+                    onTap:()=>show(fullDay(b.start), (t)=>b.contains(t.enquiryDate)),
+                    child:Column(children:[
+                      FittedBox(child:Text('${b.total}',style:type(13,weight:FontWeight.bold))),
+                      const SizedBox(height:4),
+                      SizedBox(height:106,child:Align(alignment:Alignment.bottomCenter,
+                        child:Container(width:24,height:106*b.total/peak,
+                          decoration:panel(color:teal,radius:5),
+                          alignment:Alignment.bottomCenter,
+                          child:Container(height:106*b.won/peak,decoration:panel(color:const Color(0xfffa9146),radius:5))))),
+                      const SizedBox(height:6),
+                      FittedBox(child:Text(span==2 ? months[b.start.month-1] : brief(b.start),style:type(12,color:muted))),
+                      Text('${b.won}',style:type(12,color:const Color(0xffa64c10))),
+                    ]),
+                  )),
+              ]),
+              const SizedBox(height:12),
+              Text('Tap a period to see its enquiries and current outcomes.',style:type(12,color:muted)),
+            ]);
+          }),
+        ]),
+        const SizedBox(height:14),
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -300,7 +350,7 @@ class _CompanyReportState extends State<CompanyReport> {
             Builder(
               builder: (_) {
                 bool own(Task t) => owners[t.id] == u['id'];
-                final list = all.where(own).toList();
+                final list = byOwner[u['id']] ?? <Task>[];
                 final wins = list.where(wonWork).length;
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -333,60 +383,12 @@ class _CompanyReportState extends State<CompanyReport> {
         const SizedBox(height: 12),
         box(context, [
           Text('Lead priority', style: type(17, weight: FontWeight.bold)),
+          Center(child: SizedBox.square(dimension:142,child:CustomPaint(
+            painter:PriorityRing([for(final h in [...Heat.values,null]) all.where((t)=>t.heat==h).length]),
+            child:Center(child:Text('${all.length}',style:type(22,weight:FontWeight.bold)))))),
           for (final h in Heat.values)
             meter(h.label, (t) => t.heat == h, priority(h)),
           meter('Unrated', (t) => t.heat == null, muted),
-        ]),
-        box(context, [
-          Text('Enquiry trends', style: type(17, weight: FontWeight.bold)),
-          const Text('Enquiries by date received'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (i, name) in ['Daily', 'Weekly', 'Monthly'].indexed)
-                ChoiceChip(
-                  label: Text(name),
-                  selected: i == span,
-                  onSelected: (_) => setState(() => span = i),
-                ),
-            ],
-          ),
-          Builder(
-            builder: (_) {
-              final end = range?.end ?? DateTime.now();
-              DateTime start(int n) => span == 2
-                  ? DateTime(end.year, end.month - n)
-                  : DateTime(
-                      end.year,
-                      end.month,
-                      end.day - (span == 1 ? end.weekday - 1 + 7 * n : n),
-                    );
-              return Column(
-                children: [
-                  for (int j = 4; j >= 0; j--)
-                    Builder(
-                      builder: (_) {
-                        final low = start(j), high = start(j - 1);
-                        return meter(
-                          span == 2
-                              ? '${months[low.month - 1]} ${low.year}'
-                              : span == 1
-                              ? 'Week of ${brief(low)}'
-                              : brief(low),
-                          (t) {
-                            final d = t.enquiryDate?.toLocal();
-                            return d != null &&
-                                !d.isBefore(low) &&
-                                d.isBefore(high);
-                          },
-                          teal,
-                        );
-                      },
-                    ),
-                ],
-              );
-            },
-          ),
         ]),
         LeadCategoryReport(all),
       ],
@@ -567,4 +569,51 @@ Future<void> jsonView(BuildContext context, Data data, bool export) async {
       ),
     ),
   );
+}
+
+
+class TrendBin {
+  final DateTime start,end;
+  int total=0,won=0;
+  TrendBin(this.start,this.end);
+  bool contains(DateTime? value){
+    final d=value?.toLocal();
+    return d!=null && !d.isBefore(start) && d.isBefore(end);
+  }
+}
+List<TrendBin> trendBins(List<Task> tasks,DateTime end,int span){
+  DateTime start(int n)=>span==2 ? DateTime(end.year,end.month-n) :
+    DateTime(end.year,end.month,end.day-(span==1 ? end.weekday-1+7*n : n));
+  final bins=[for(int n=5;n>=0;n--) TrendBin(start(n),n==0 ? DateTime(end.year,end.month,end.day+1) : start(n-1))];
+  for(final task in tasks){
+    final date=task.enquiryDate;
+    for(final bin in bins){
+      if(!bin.contains(date)) continue;
+      bin.total++;
+      if(wonWork(task)) bin.won++;
+      break;
+    }
+  }
+  return bins;
+}
+class PriorityRing extends CustomPainter {
+  final List<int> counts;
+  PriorityRing(this.counts);
+  @override
+  void paint(Canvas c,Size size){
+    final rect=(Offset.zero & size).deflate(14);
+    final brush=Paint()..style=PaintingStyle.stroke..strokeWidth=15..color=line;
+    c.drawOval(rect,brush);
+    final total=counts.fold<int>(0,(a,b)=>a+b);
+    if(total==0)return;
+    final colors=[for(final h in Heat.values) priority(h),muted];
+    double angle=-1.570796327;
+    for(int i=0;i<counts.length;i++){
+      final sweep=6.283185307*counts[i]/total;
+      if(sweep>0)c.drawArc(rect,angle,sweep,false,brush..color=colors[i]);
+      angle+=sweep;
+    }
+  }
+  @override
+  bool shouldRepaint(PriorityRing old)=>old.counts!=counts;
 }

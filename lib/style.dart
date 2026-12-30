@@ -2,11 +2,11 @@ part of 'main.dart';
 
 const ink = Color(0xff172538),
     muted = Color(0xff56677b),
-    line = Color(0xffe1e7eb),
+    line = Color(0xffdce6e5),
     red = Color(0xffbf323e);
 
 enum Look {
-  lagoon('Lagoon', teal, Color(0xff073f40), Color(0xfffaf7f1)),
+  lagoon('Lagoon', teal, Color(0xff073f40), Color(0xfff1f6f5)),
   ocean('Atlantic', Color(0xff2856b9), Color(0xff142e63), Color(0xfff3f6fd)),
   clay('Terracotta', Color(0xffa2422a), Color(0xff512e29), Color(0xfffaf5f1));
 
@@ -260,3 +260,4 @@ Future<void> selectLook(BuildContext context) async {
     await app.change(choice);
   }
 }
+

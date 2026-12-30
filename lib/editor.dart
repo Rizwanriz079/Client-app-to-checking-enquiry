@@ -469,28 +469,9 @@ class _EditorState extends State<Editor> {
                         icon: const Icon(Icons.call_outlined, size: 18),
                         label: const Text('Call'),
                       ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          final n = whatsappPhone(t!.phone);
-                          var ok = false;
-                          if (n != null) {
-                            try {
-                              ok = await launchUrl(
-                                Uri.https('wa.me', '/$n'),
-                                mode: LaunchMode.externalApplication,
-                              );
-                            } catch (_) {}
-                          }
-                          if (!ok && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Check the saved phone number and WhatsApp.',
-                                ),
-                              ),
-                            );
-                          }
-                        },
+                      if (widget.team?.leadChat ?? true)
+                        TextButton.icon(
+                        onPressed: () => openLeadChat(context,t!),
                         icon: const Icon(Icons.chat_outlined, size: 18),
                         label: const Text('WhatsApp'),
                       ),
@@ -1098,3 +1079,4 @@ class LeadWindows extends StatelessWidget {
     ],
   );
 }
+
