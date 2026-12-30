@@ -18,14 +18,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - run: dart format lib test
       - run: flutter pub get
       - run: flutter test test/ashcrest_workflow_test.dart
       - run: flutter build apk --release --target-platform android-arm64
       - run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Ashcrest-1.15.0-arm64.apk
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify Ashcrest-1.15.0-arm64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk Ashcrest-1.16.0-arm64.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify Ashcrest-1.16.0-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Ashcrest-1.15.0-arm64
-          path: Ashcrest-1.15.0-arm64.apk
+          name: Ashcrest-1.16.0-arm64
+          path: Ashcrest-1.16.0-arm64.apk
+
 

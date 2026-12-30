@@ -190,28 +190,28 @@ List<Alert> plan(List<Task> tasks, DateTime now, {int capacity = 60}) {
   return queue.take(capacity).toList();
 }
 
-DateTime evening(DateTime day, [int hour = 18]) =>
-    DateTime(day.year, day.month, day.day, hour);
+DateTime evening(DateTime day, [int hour = 18, int minute = 0]) =>
+    DateTime(day.year, day.month, day.day, hour, minute);
 
 List<Task> pendingFor(
   Iterable<Task> tasks,
   DateTime now, {
   bool eveningOnly = false,
-  int hour = 18,
+  int hour = 18, int minute = 0,
 }) {
   final end = eveningOnly
-      ? evening(now, hour)
+      ? evening(now, hour, minute)
       : DateTime(now.year, now.month, now.day + 1);
   return tasks.where((t) => t.open && t.due.isBefore(end)).toList()
     ..sort((a, b) => a.due.compareTo(b.due));
 }
 
 // Reserve slot 99 per enquiry for the next evening check.
-List<Alert> schedule(List<Task> tasks, DateTime now, {int hour = 18}) {
+List<Alert> schedule(List<Task> tasks, DateTime now, {int hour = 18, int minute = 0}) {
   final alerts = plan(tasks, now);
   if (hour == 0) return alerts;
   for (final t in tasks.where((t) => t.open)) {
-    final check = evening(t.due.isAfter(now) ? t.due : now, hour);
+    final check = evening(t.due.isAfter(now) ? t.due : now, hour, minute);
     if (!check.isAfter(now) || !t.due.isBefore(check)) continue;
     if (!t.repeat && t.due.isBefore(DateTime(now.year, now.month, now.day))) {
       continue;
@@ -226,3 +226,4 @@ List<Alert> schedule(List<Task> tasks, DateTime now, {int hour = 18}) {
   alerts.sort((a, b) => a.time.compareTo(b.time));
   return alerts.take(60).toList();
 }
+

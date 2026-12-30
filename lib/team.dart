@@ -278,7 +278,7 @@ class _AccountsState extends State<Accounts> {
       if (opts.containsKey(role))
         TextButton(
           onPressed: () => setState(() => rights = opts[role]!.toSet()),
-          child: const Text('Use saved role permissions'),
+          child: Text('Reset to $role defaults'),
         ),
     ];
   }
@@ -526,7 +526,7 @@ class _AccountsState extends State<Accounts> {
       'join': '',
       'catalogue': 'Roofing catalogue',
       'dashboard': t?.admin == true ? 'Company dashboard' : 'Sales dashboard',
-      'data': 'Data tools',
+      'data': 'Transfer leads',
       'company': 'Company settings',
       'invite': 'Add employee',
       'permissions': 'Access control',
@@ -812,6 +812,8 @@ class _AccountsState extends State<Accounts> {
                       ),
                     if (mode == 'company' || (registering && !ownerStep)) ...[
                       field('company', 'Company name'),
+                      if(mode=='company') const Text('Used on quotations and in your workspace. The installed app stays Ashcrest Roofings.'),
+                      const SizedBox(height:12),
                       field('address', 'Address'),
                       field('phone', 'Phone'),
                       field('email', 'Business email'),
@@ -899,13 +901,13 @@ class _AccountsState extends State<Accounts> {
                       ),
                     ],
                     if (mode == 'permissions') ...[
-                      Text(person, style: heading),
+                      ListTile(contentPadding:EdgeInsets.zero,
+                        leading:const CircleAvatar(child:Icon(Icons.person_outline)),
+                        title:Text(person, style:heading),
+                        subtitle:Text('${rights.length} of ${grants.length} permissions selected')),
+                      const SizedBox(height:16),
                       ...assignmentFields(t!),
-                      const ListTile(
-                        leading: Icon(Icons.lock_outline),
-                        title: Text('Theme and app icon'),
-                        subtitle: Text('Super Admin only'),
-                      ),
+                      const Text('Changing the role loads its defaults. Save applies these choices to this person only.'),
                       SwitchListTile(
                         title: const Text('Enable login'),
                         value: active,
@@ -1060,4 +1062,5 @@ class AdminTools extends StatelessWidget {
     );
   }
 }
+
 

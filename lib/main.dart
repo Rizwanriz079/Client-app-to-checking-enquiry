@@ -25,6 +25,8 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter/services.dart';
 
 import 'alerts.dart';
+import 'package:audioplayers/audioplayers.dart' as audio;
+import 'package:app_settings/app_settings.dart';
 import 'tasks.dart';
 import 'lead_rules.dart';
 part 'team.dart';
@@ -93,6 +95,15 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     } catch (_) {}
   }
   final service = Reminders();
+  audio.AudioPlayer? player;
+  bool started = false, signingOut = false;
+  bool get useAlerts => widget.preview == null || widget.team != null;
+  Future<String?> startAlerts() async {
+    if (started || kIsWeb) return null;
+    final payload = await service.start(tap);
+    started = true;
+    return payload;
+  }
   String? lastPopup;
   Rules rules = Rules();
   DateTimeRange? period;
@@ -120,9 +131,20 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
         setState(() => rules = Rules(jsonDecode(raw)));
       }
     } catch (_) {}
-    if (mounted) await showPending();
+    if (!mounted) return;
+    await refresh(ask:true);
+    if (mounted && !openedAlert) await showPending();
   }
 
+  List<Task> get reminderTasks {
+    final team = widget.team;
+    if (team == null) return tasks;
+    final own = {for (final r in team.activeRows)
+      if(r['_owner']==null || r['_owner']==team.state['uid']) r['id']};
+    return tasks.where((t)=>own.contains(t.id)).toList();
+  }
+  String? lastSchedule;
+  bool openedAlert = false;
   Future<void> applyRules(Rules value) async {
     if (widget.team != null) {
       await store.setString(teamRuleKey, jsonEncode(value.values));
@@ -135,7 +157,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       rules = value;
       checkedEvening = null;
     });
-    if (widget.preview == null) await refresh();
+    if (useAlerts) await refresh();
   }
 
   late final store = SharedPreferencesAsync();
@@ -165,6 +187,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
         if (!cloud!.quotes && tab == 3) tab = 1;
         syncStatus = live ? 'Live' : 'Updated · retrying live';
       });
+      unawaited(refresh());
       if (tasks.any((t) => !old.contains(t.id))) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('New lead available')));
@@ -178,6 +201,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
             tasks = [];
             cloud!.state['tasks'] = [];
             cloud!.state['rights'] = [];
+            unawaited(refresh());
           }
         });
       }
@@ -230,6 +254,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    player?.dispose();
     query.dispose();
     timer?.cancel();
     syncTimer?.cancel();
@@ -241,7 +266,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && ready) {
-      if (widget.preview == null) refresh();
+      if (useAlerts) refresh();
       checkTime();
     }
   }
@@ -262,7 +287,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     }
     String? payload;
     try {
-      if (!kIsWeb) payload = await service.start(tap);
+      if (!kIsWeb) payload = await startAlerts();
     } catch (_) {
       issue = 'Could not start alerts. Restart to retry.';
     }
@@ -319,37 +344,53 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
   }
 
   Future<void> refresh({bool ask = false, bool test = false}) {
-    if (kIsWeb) {
+    if (kIsWeb || !useAlerts) {
       allowed = true;
       return Future.value();
     }
     chain = chain.then((_) async {
+      if (!mounted || signingOut) return;
+      var operation = 'start reminders';
       try {
+        final payload = await startAlerts();
+        if (mounted && payload != null) {
+          openedAlert = true;
+          tap(payload);
+        }
+        operation = 'check notification permission';
         allowed = await service.enabled(ask: ask);
-        await service.sync(tasks, hour: rules.hour);
-        if (test && allowed) await service.test();
-        issue =
-            plan(
-                  tasks,
-                  DateTime.now(),
-                  capacity: 61,
-                ).take(60).map((a) => a.task.id).toSet().length <
-                tasks
-                    .where(
-                      (t) =>
-                          t.open && (t.repeat || t.due.isAfter(DateTime.now())),
-                    )
-                    .length
+        if (!allowed) {
+          lastSchedule = null;
+          setStateIfActive('Notifications are off. Tap to allow reminders.');
+          return;
+        }
+        if (test) {
+          operation = 'send the test notification';
+          await service.test();
+        }
+        operation = 'schedule reminders';
+        final own = reminderTasks;
+        final now = DateTime.now();
+        final key = jsonEncode([rules.hour,rules.minute,now.millisecondsSinceEpoch ~/ 60000,
+          for(final t in own) [t.id,t.name,t.site,t.due.millisecondsSinceEpoch,t.repeat,t.stage.name]]);
+        if (!ask && lastSchedule == key && !issue.startsWith('Could not')) return;
+        final scheduled = await service.sync(own, hour: rules.hour, minute: rules.minute);
+        lastSchedule = key;
+        issue = own.any((t) => t.open && (t.repeat || t.due.isAfter(now)) && !scheduled.contains(t.id))
             ? 'Only the next 60 alerts fit. Reopen regularly to refill.'
             : '';
       } catch (e) {
-        issue = 'Alerts unavailable. Check notification settings and retry.';
+        final code = e is PlatformException ? ' (${e.code})' : '';
+        issue = 'Could not $operation$code. Tap to retry.';
       }
       if (mounted) setState(() {});
     });
     return chain;
   }
 
+  void setStateIfActive(String message){
+    if(mounted) setState(()=>issue=message);
+  }
   Future<void> accounts() async {
     await Navigator.push(
       context,
@@ -368,6 +409,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
         tasks = widget.team!.leads;
         if (cloud?.quotes == false && tab == 3) tab = 1;
       });
+      await refresh();
     }
   }
 
@@ -500,7 +542,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
       }
       query.clear();
     });
-    if (widget.preview == null) await refresh(ask: !allowed && next.open);
+    if (useAlerts) await refresh(ask: !allowed && next.open);
     return true;
   }
 
@@ -619,4 +661,5 @@ Future<void> contact(BuildContext context, Task t, {bool map = false}) async {
     );
   }
 }
+
 

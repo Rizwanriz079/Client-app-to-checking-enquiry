@@ -17,7 +17,7 @@ extension _Leads on _AgendaState {
       tasks,
       now,
       eveningOnly: eveningCheck,
-      hour: rules.hour,
+      hour: rules.hour, minute: rules.minute,
     );
     if (list.isEmpty && !manual) return;
     if (!manual && rules.values['popup'] != true) return;
@@ -43,7 +43,7 @@ extension _Leads on _AgendaState {
     }
 
     showing = true;
-    if (!now.isBefore(evening(now, rules.hour))) {
+    if (!now.isBefore(evening(now, rules.hour, rules.minute))) {
       checkedEvening = DateUtils.dateOnly(now);
     }
     if (automatic) navigate(1);
@@ -75,13 +75,13 @@ extension _Leads on _AgendaState {
     final time = lastCheck;
     lastCheck = now;
     if (rules.hour > 0 &&
-        !now.isBefore(evening(now, rules.hour)) &&
+        !now.isBefore(evening(now, rules.hour, rules.minute)) &&
         !DateUtils.isSameDay(checkedEvening, now)) {
       if (pendingFor(
         tasks,
         now,
         eveningOnly: true,
-        hour: rules.hour,
+        hour: rules.hour, minute: rules.minute,
       ).isNotEmpty) {
         showPending(eveningCheck: true);
         return;
@@ -95,3 +95,4 @@ extension _Leads on _AgendaState {
     }
   }
 }
+

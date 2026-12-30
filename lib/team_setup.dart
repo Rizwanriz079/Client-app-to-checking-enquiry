@@ -96,7 +96,9 @@ class PermissionList extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: Column(
       children: [
-        for (final r in grants.keys)
+        for (final r in grants.keys) ...[
+          if (const ['view','import','team','voice'].contains(r))
+            ListTile(title: Text(const {'view':'Lead records','import':'Data transfer','team':'Team management','voice':'Tools & services'}[r]!,style:type(16,color:Theme.of(context).colorScheme.primary))),
           CheckboxListTile(
             dense: true,
             title: Text(grants[r]!, style: type(15)),
@@ -112,7 +114,7 @@ class PermissionList extends StatelessWidget {
               }
               changed();
             },
-          ),
+          ),],
       ],
     ),
   );
@@ -373,7 +375,7 @@ class _TeamSetupState extends State<TeamSetup> {
               child: AbsorbPointer(
                 absorbing: busy,
                 child: ListView(
-                  shrinkWrap: true,
+                  shrinkWrap: widget.firstRun,
                   key: ValueKey('$step-$saved'),
                   padding: const EdgeInsets.all(20),
                   children: [
@@ -387,7 +389,7 @@ class _TeamSetupState extends State<TeamSetup> {
                         section(
                           context,
                           Icons.account_tree_outlined,
-                          'Choose a department',
+                          'Departments · ${groups.length}',
                         )
                       else
                         setupHeader(
@@ -399,9 +401,10 @@ class _TeamSetupState extends State<TeamSetup> {
                       OutlinedButton.icon(
                         onPressed: () => next(another: true),
                         icon: const Icon(Icons.add),
-                        label: const Text('Add another department'),
+                        label: const Text('Add department'),
                       ),
                       const SizedBox(height: 12),
+                      if(groups.isNotEmpty) const Text('Select a department to manage its roles.'),
                       for (final d in groups.keys)
                         Card(
                           color: Colors.white,
@@ -496,6 +499,10 @@ class _TeamSetupState extends State<TeamSetup> {
                             groups[dept]!.keys,
                             (v) => setState(() => chooseRole(v)),
                           ),
+                      ]),
+                      const SizedBox(height:12),
+                      box(context,[
+                        section(context, Icons.person_outline,'Employee details'),
                         input(name, 'Employee name'),
                         input(email, 'Employee email'),
                         TextField(
@@ -508,6 +515,7 @@ class _TeamSetupState extends State<TeamSetup> {
                             helperText: 'At least 12 characters',
                           ),
                         ),
+                        const SizedBox(height:16),
                         section(
                           context,
                           Icons.shield_outlined,
@@ -557,4 +565,5 @@ class _TeamSetupState extends State<TeamSetup> {
     );
   }
 }
+
 

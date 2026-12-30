@@ -44,6 +44,11 @@ extension _Ops on _AccountsState {
                     await product(t, p);
                   })
                 : null,
+            trailing:productPhotos(p).isEmpty?null:TextButton.icon(
+              icon:const Icon(Icons.photo_library_outlined),label:Text('${productPhotos(p).length}'),
+              onPressed:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+                title:Text(p['name']),content:SizedBox(width:450,child:Gallery(productPhotos(p),t)),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close'))]))),
             leading: p['photo'] == null
                 ? null
                 : FutureBuilder<String>(
@@ -319,3 +324,4 @@ class LeadCategoryReport extends StatelessWidget {
     ],
   );
 }
+

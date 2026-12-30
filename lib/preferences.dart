@@ -29,6 +29,7 @@ class Rules {
         ...?prefs,
       };
   int get hour => values['hour'];
+  int get minute => values['minute'] ?? 0;
   int get quoteHours => values['quoted'] ~/ 60;
   int delay(Activity stage, Heat? heat) {
     if (stage == Activity.enquiry && heat != null) return values[heat.name];
@@ -165,10 +166,11 @@ extension _Preferences on _AgendaState {
                             if (widget.team!.can('export') ||
                                 (widget.team!.can('import') &&
                                     widget.team!.can('create')))
+                              ExpansionTile(title:const Text('Advanced'),children:[
                               ListTile(
                                 leading: const Icon(Icons.storage_outlined),
-                                title: const Text('Data tools'),
-                                subtitle: const Text('JSON preview & transfer'),
+                                title: const Text('Transfer leads'),
+                                subtitle: const Text('Preview, export or import lead records as JSON'),
                                 onTap: () async {
                                   await Navigator.push(
                                     ctx,
@@ -185,7 +187,7 @@ extension _Preferences on _AgendaState {
                                     await refresh();
                                   }
                                 },
-                              ),
+                              )]),
                             if (cloud?.can('view') == true)
                               ListTile(
                                 leading: const Icon(Icons.roofing),
@@ -258,21 +260,66 @@ extension _Preferences on _AgendaState {
                             children: [
                               toggle('popup', 'Daily popup'),
                               toggle('tomorrow', 'Show tomorrow in popup'),
-                              choice('hour', 'Evening check', [
-                                0,
-                                16,
-                                17,
-                                18,
-                                19,
-                                20,
-                                21,
-                              ]),
-                              if (!kIsWeb)
+                              SwitchListTile(
+                                title: const Text('Evening check'),
+                                subtitle: const Text('Review pending follow-ups'),
+                                value: draft.hour != 0,
+                                onChanged:(on)=>update(()=>draft.values['hour']=on?18:0),
+                              ),
+                              if(draft.hour != 0)
+                                ListTile(
+                                  leading: const Icon(Icons.schedule),
+                                  title: Text(clockText(DateTime(2026,1,1,draft.hour,draft.minute))),
+                                  trailing: const Icon(Icons.edit_outlined),
+                                  onTap:() async {
+                                    final time=await showTimePicker(context:ctx,
+                                      helpText:'Choose evening check time',
+                                      initialTime:TimeOfDay(hour:draft.hour,minute:draft.minute));
+                                    if(time==null || !ctx.mounted)return;
+                                    if(time.hour<12){
+                                      ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Choose a PM time for the evening check.')));
+                                      return;
+                                    }
+                                    update((){
+                                      draft.values['hour']=time.hour;
+                                      draft.values['minute']=time.minute;
+                                    });
+                                  },
+                                ),
+                              if(!kIsWeb) ...[
+                                const Divider(),
                                 ListTile(
                                   leading: const Icon(Icons.volume_up_outlined),
                                   title: const Text('Test reminder sound'),
-                                  onTap: () => refresh(ask: true, test: true),
+                                  subtitle:const Text('Preview at media volume'),
+                                  onTap:() async {
+                                    try{
+                                      final p=player??=audio.AudioPlayer();
+                                      await p.stop();
+                                      final bytes=await rootBundle.load('android/app/src/main/res/raw/ashcrest_chime.wav');
+                                      await p.play(audio.BytesSource(bytes.buffer.asUint8List(bytes.offsetInBytes,bytes.lengthInBytes),mimeType:'audio/wav'));
+                                    }catch(_){
+                                      if(ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Cannot play preview. Try a test notification.')));
+                                    }
+                                  },
                                 ),
+                                ListTile(
+                                  leading:const Icon(Icons.notifications_active_outlined),
+                                  title:const Text('Send test notification'),
+                                  subtitle:const Text('Uses notification volume'),
+                                  onTap:() async {
+                                    await refresh(ask:true,test:true);
+                                    if(ctx.mounted) {
+                                      update((){});
+                                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(issue.isEmpty?'Test sent. If silent, check Customer follow-ups in notification settings.':issue)));
+                                    }
+                                  },
+                                ),
+                                ListTile(leading:const Icon(Icons.settings_outlined),
+                                  title:const Text('Notification settings'),
+                                  trailing:const Icon(Icons.open_in_new),
+                                  onTap:()=>AppSettings.openAppSettings(type:AppSettingsType.notification)),
+                              ],
                             ],
                           ),
                         ),
@@ -383,6 +430,11 @@ extension _Preferences on _AgendaState {
                               );
                               if (confirmed != true || !ctx.mounted) return;
                               try {
+                                signingOut=true;
+                                await chain;
+                                if(!kIsWeb) {
+                                  try { await service.plugin.cancelAll(); } catch (_) {}
+                                }
                                 await widget.team!.call('logout');
                               } finally {
                                 if (ctx.mounted) returnToLogin(ctx);
@@ -514,4 +566,5 @@ extension _Preferences on _AgendaState {
     );
   }
 }
+
 

@@ -82,10 +82,12 @@ class _BroadcastState extends State<BroadcastPage> {
         selected.clear();
       }
       if (action == 'status') status = result['status'] as String;
-    } catch (_) {
+    } catch (e) {
       status = action == 'queue'
           ? 'Delivery unconfirmed. Check the campaign before retrying.'
-          : 'Broadcast service unavailable.';
+          : e is sb.FunctionException && e.status == 404
+              ? 'Broadcast is not set up. Connect the WhatsApp Business service and deploy whatsapp-broadcast.'
+              : 'Cannot load the broadcast service. Check your connection and retry.';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -241,3 +243,4 @@ class _BroadcastState extends State<BroadcastPage> {
     );
   }
 }
+

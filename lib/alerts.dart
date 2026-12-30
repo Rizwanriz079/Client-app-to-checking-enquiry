@@ -9,7 +9,7 @@ class Reminders {
   static NotificationDetails details([bool follow = false]) =>
       NotificationDetails(
         android: AndroidNotificationDetails(
-          'ashcrest_followups_v3',
+          'ashcrest_followups_v4',
           'Customer follow-ups',
           importance: Importance.high,
           priority: Priority.high,
@@ -75,6 +75,12 @@ class Reminders {
       onDidReceiveNotificationResponse: (r) =>
           tap('${r.payload}|${r.actionId ?? ''}'),
     );
+    final android = plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(const AndroidNotificationChannel(
+      'ashcrest_followups_v4', 'Customer follow-ups',
+      importance: Importance.high, enableVibration: true,
+      sound: RawResourceAndroidNotificationSound('ashcrest_chime'),
+    ));
     final r =
         (await plugin.getNotificationAppLaunchDetails())?.notificationResponse;
     return r == null ? null : '${r.payload}|${r.actionId ?? ""}';
@@ -107,12 +113,12 @@ class Reminders {
     body: 'Follow-up alert',
     notificationDetails: details(),
   );
-  Future<void> sync(List<Task> tasks, {int hour = 18}) async {
-    final alerts = schedule(tasks, DateTime.now(), hour: hour);
+  Future<Set<int>> sync(List<Task> tasks, {int hour = 18, int minute = 0}) async {
+    final alerts = schedule(tasks, DateTime.now(), hour: hour, minute: minute);
     final wanted = {
       for (final a in alerts)
         a.id:
-            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|alert-v3|${a.task.site}',
+            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|alert-v4|${a.task.site}',
     };
     final pending = await plugin.pendingNotificationRequests();
     final unchanged = <int>{};
@@ -137,5 +143,7 @@ class Reminders {
         payload: wanted[a.id],
       );
     }
+    return alerts.map((a)=>a.task.id).toSet();
   }
 }
+

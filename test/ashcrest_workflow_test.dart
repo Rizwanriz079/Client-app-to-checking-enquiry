@@ -5,6 +5,8 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test("Gallery keeps legacy cover and ordered photos",(){expect(productPhotos({"photo":"a","photos":["a","b"]}),["a","b"]);expect(productPhotos({"photo":"x"}),["x"]);expect(productPhotos(null),isEmpty);});
+  test("Evening check respects minutes and off",(){final now=DateTime(2026,12,30,15);final tasks=[Task(7,"Customer","Site",Activity.enquiry,now.add(const Duration(hours:3)),false,[])];expect(schedule(tasks,now,hour:18,minute:35).last.time,DateTime(2026,12,30,18,35));expect(schedule(tasks,now,hour:0).length,1);});
   test('10000 enquiries across six weekly buckets',(){
     final end=DateTime(2026,12,30);
     final tasks=List.generate(10000,(i)=>Task(i+1,'Client','Site',
@@ -81,4 +83,5 @@ void main() {
     expect(team.canAddStaff, isFalse);
   });
 }
+
 

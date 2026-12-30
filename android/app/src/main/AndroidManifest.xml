@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="Ashcrest CRM"
+        android:label="Ashcrest Roofings"
         android:name="com.ashcrest.PdfAppMain"
         android:icon="@drawable/ashcrest_teal">
         <activity
@@ -35,7 +36,7 @@
         <activity-alias android:name="${applicationId}.RidgeTeal"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="Ashcrest CRM" android:icon="@drawable/ashcrest_teal">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_teal">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -44,7 +45,7 @@
         <activity-alias android:name="${applicationId}.RidgeBlack"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ashcrest CRM" android:icon="@drawable/ashcrest_black">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_black">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -53,7 +54,7 @@
         <activity-alias android:name="${applicationId}.RidgeWhite"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ashcrest CRM" android:icon="@drawable/ashcrest_white">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_white">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -62,7 +63,7 @@
         <activity-alias android:name="${applicationId}.RidgeAtlantic"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ashcrest CRM" android:icon="@drawable/ashcrest_atlantic">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_atlantic">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -71,7 +72,7 @@
         <activity-alias android:name="${applicationId}.RidgeTerracotta"
             android:targetActivity="com.ridge.followups.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="Ashcrest CRM" android:icon="@drawable/ashcrest_terracotta">
+            android:label="Ashcrest Roofings" android:icon="@drawable/ashcrest_terracotta">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -105,4 +106,5 @@
         </intent>
     </queries>
 </manifest>
+
 

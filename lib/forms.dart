@@ -200,15 +200,45 @@ class ProductPage extends StatefulWidget {
   State<ProductPage> createState() => _ProductPageState();
 }
 
+List<String> productPhotos(Data? p) => <String>{
+  if (p?['photo'] is String) p!['photo'] as String,
+  ...((p?['photos'] as List?) ?? []).whereType<String>(),
+}.where((v)=>v.isNotEmpty).toList();
+
+class Gallery extends StatefulWidget {
+  final List<String> paths;
+  final CloudTeam team;
+  final ValueChanged<String>? remove;
+  const Gallery(this.paths,this.team,{this.remove,super.key});
+  @override
+  State<Gallery> createState()=>_GalleryState();
+}
+class _GalleryState extends State<Gallery> {
+  final links=<String,Future<String>>{};
+  @override
+  Widget build(BuildContext context)=>SizedBox(height:170,child:ListView.separated(
+    scrollDirection:Axis.horizontal,itemCount:widget.paths.length,
+    separatorBuilder:(_,__)=>const SizedBox(width:8),
+    itemBuilder:(_,i){
+      final path=widget.paths[i];
+      return SizedBox(width:220,child:Stack(fit:StackFit.expand,children:[
+        ClipRRect(borderRadius:BorderRadius.circular(12),child:FutureBuilder<String>(
+          key:ValueKey(path),future:links.putIfAbsent(path,()=>widget.team.mediaLink(path)),
+          builder:(_,s)=>s.hasData?Image.network(s.data!,fit:BoxFit.contain,
+            errorBuilder:(_,__,___)=>const Icon(Icons.broken_image)):
+            s.hasError?const Icon(Icons.broken_image):const Center(child:CircularProgressIndicator()))),
+        Positioned(left:6,bottom:6,child:Chip(label:Text(i==0?'Cover':'Photo ${i+1}'))),
+        if(widget.remove!=null) Positioned(right:4,top:4,child:IconButton.filled(
+          tooltip:'Remove photo',icon:const Icon(Icons.close),onPressed:()=>widget.remove!(path))),
+      ]));
+    }));
+}
 class _ProductPageState extends State<ProductPage> {
   late final inputs = {
     for (final k in productKeys)
       k: TextEditingController(text: widget.item?[k]?.toString() ?? ''),
   };
-  late String? photo = widget.item?['photo'];
-  late Future<String>? preview = photo == null
-      ? null
-      : widget.team.mediaLink(photo!);
+  late final photos = productPhotos(widget.item);
   String error = '';
   bool saving = false, uploading = false;
   @override
@@ -244,7 +274,7 @@ class _ProductPageState extends State<ProductPage> {
       }
       await widget.team.call('product', {
         ...data,
-        'photo': photo,
+        'photo': photos.firstOrNull, 'photos': photos,
         'id': widget.item?['id'],
       });
       if (mounted) {
@@ -290,34 +320,18 @@ class _ProductPageState extends State<ProductPage> {
               children: [
                 box(context, [
                   section(context, Icons.roofing, 'Roofing product'),
-                  if (photo != null)
-                    FutureBuilder<String>(
-                      future: preview,
-                      builder: (_, s) => s.hasData
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                s.data!,
-                                height: 132,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const Icon(Icons.broken_image),
-                              ),
-                            )
-                          : const Icon(Icons.photo_outlined),
-                    ),
+                  if(photos.isNotEmpty) Gallery(photos,widget.team,
+                    remove:saving||uploading?null:(path)=>setState(()=>photos.remove(path))),
+                  const SizedBox(height:10),
                   OutlinedButton.icon(
-                    onPressed: saving || uploading
+                    onPressed: saving || uploading || photos.length>=10
                         ? null
                         : () async {
                             setState(() => uploading = true);
                             try {
-                              photo =
-                                  await widget.team.upload('catalogue') ??
-                                  photo;
-                              if (photo != null) {
-                                preview = widget.team.mediaLink(photo!);
-                              }
+                              final added=await widget.team.upload('catalogue');
+                              if(added!=null) photos.add(added);
+                              error='';
                             } catch (e) {
                               error = e.toString();
                             }
@@ -328,8 +342,9 @@ class _ProductPageState extends State<ProductPage> {
                     icon: uploading
                         ? spinner()
                         : const Icon(Icons.add_a_photo_outlined),
-                    label: Text(photo == null ? 'Add photo' : 'Change photo'),
+                    label: Text(photos.isEmpty ? 'Add photo' : 'Add another photo · ${photos.length}/10'),
                   ),
+                  const SizedBox(height:12),
                   field('name', 'Product name'),
                   field('category', 'Roof category'),
                   field('colour', 'Colour'),
@@ -578,3 +593,4 @@ Future<bool> changeTemporary(
       ) ??
       false;
 }
+
