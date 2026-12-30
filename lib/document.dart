@@ -32,7 +32,7 @@ class QuotePage extends CustomPainter {
       if (line.isEmpty) continue;
       final kind = i == 0
           ? 1
-          : line.startsWith('Estimated total')
+          : (line.startsWith('Estimated total') || line.startsWith('Total:'))
           ? 2
           : i == 1
           ? 3
@@ -84,13 +84,32 @@ class QuotePage extends CustomPainter {
         block(32, y - 7, 531, p.height + 15, const Color(0xffe3f5ef));
         block(32, y - 7, 4, p.height + 15, teal);
       }
-      p.paint(canvas, Offset(48, y));
+      final split = line.indexOf(': ');
+      final amount = split > 0 ? line.substring(split + 2) : '';
+      if ((kind == 0 || kind == 2) && amount.contains('₹') && p.height < 32) {
+        final key = lineText(line.substring(0, split), kind);
+        final value = lineText(amount, kind);
+        if (key.width + value.width < 475) {
+          if (kind == 0) block(48, y + p.height + 4, 499, 0.7, const Color(0xffdfe8e7));
+          key.paint(canvas, Offset(48, y));
+          value.paint(canvas, Offset(547 - value.width, y));
+        } else {
+          p.paint(canvas, Offset(48, y));
+        }
+        key.dispose();
+        value.dispose();
+      } else {
+        p.paint(canvas, Offset(48, y));
+      }
       y += p.height + (kind == 2 || kind == 1 ? 18 : 10);
       p.dispose();
     }
     block(48, 786, 499, 1, const Color(0xffc7d6d5));
     final foot = lineText('Page $number', 3);
-    foot.paint(canvas, const Offset(48, 797));
+    foot.paint(canvas, Offset(547 - foot.width, 797));
+    final label = lineText('ROOFING   /   QUOTATION', 3);
+    label.paint(canvas, const Offset(48, 797));
+    label.dispose();
     foot.dispose();
   }
 
@@ -174,8 +193,8 @@ class _PdfChoiceState extends State<PdfChoice> {
       children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('PDF preview'),
-          subtitle: const Text('Choose a layout for the file'),
+          title: const Text('Share quotation as PDF'),
+          subtitle: Text(enabled ? 'PDF document · select a style' : 'WhatsApp text message'),
           value: enabled,
           onChanged: busy
               ? null

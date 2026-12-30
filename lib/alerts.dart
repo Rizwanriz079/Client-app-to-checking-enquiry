@@ -9,11 +9,11 @@ class Reminders {
   static NotificationDetails details([bool follow = false]) =>
       NotificationDetails(
         android: AndroidNotificationDetails(
-          'ashcrest_followups_v2',
+          'ashcrest_followups_v3',
           'Customer follow-ups',
           importance: Importance.high,
           priority: Priority.high,
-          sound: RawResourceAndroidNotificationSound('ashcrest_alert'),
+          sound: RawResourceAndroidNotificationSound('ashcrest_chime'),
           playSound: true,
           enableVibration: true,
           vibrationPattern: Int64List.fromList([0, 280, 180, 280, 180, 350]),
@@ -112,7 +112,7 @@ class Reminders {
     final wanted = {
       for (final a in alerts)
         a.id:
-            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|alert-v2|${a.task.site}',
+            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|alert-v3|${a.task.site}',
     };
     final pending = await plugin.pendingNotificationRequests();
     final unchanged = <int>{};

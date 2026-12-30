@@ -326,6 +326,24 @@ class _QuotationState extends State<Quotation> {
     return ok;
   }
 
+  Future<void> shareDocument() async {
+    final quote = draft;
+    if (!await save(quote) || !mounted) return;
+    setState(() { busy = true; error = ''; });
+    try {
+      final pages = QuotePage.layout(Estimate(quote).message, design['style'] == 'modern');
+      final ok = await exportPages(await quoteFile(pages));
+      if (mounted) setState(() {
+        opened = ok;
+        if (!ok) error = 'PDF sharing is unavailable on this device.';
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = 'Could not share the PDF. Try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> launch() async {
     final link = Estimate(draft).link;
     if (link == null) {
@@ -359,7 +377,9 @@ class _QuotationState extends State<Quotation> {
           ? DateTime.now().add(Duration(hours: widget.quoteHours))
           : t.due,
       note:
-          'WhatsApp sent · +${whatsappPhone(t.phone)}\n${Estimate(t).message}',
+          design['pdf'] == true
+            ? 'PDF shared via WhatsApp (confirmed manually)\n${Estimate(t).message}'
+            : 'WhatsApp sent · +${whatsappPhone(t.phone)}\n${Estimate(t).message}',
     );
     if (await save(saved) && mounted) {
       Navigator.pop(context);
@@ -409,10 +429,11 @@ class _QuotationState extends State<Quotation> {
     final e = Estimate(draft);
     final t = e.client;
     final recipient = whatsappPhone(t.phone);
+    final asPdf = design['pdf'] == true;
     final label = [
       'Edit quotation',
       'Quotation preview',
-      'WhatsApp message',
+      asPdf ? 'Share quotation PDF' : 'WhatsApp message',
     ][step];
     return Scaffold(
       backgroundColor: Colors.white,
@@ -705,7 +726,15 @@ class _QuotationState extends State<Quotation> {
                 else
                   SelectableText(e.message.replaceAll('*', '')),
               ],
-              if (step == 2) ...[
+              if (step == 2 && asPdf) ...[
+                Text(kIsWeb ? 'Download the PDF and attach it in WhatsApp.' :
+                  'Choose WhatsApp in the share menu, then select the customer.'),
+                const SizedBox(height: 12),
+                Text(t.name, style: heading),
+                for (final p in QuotePage.layout(e.message, design['style'] == 'modern'))
+                  AspectRatio(aspectRatio: 595 / 842, child: FittedBox(
+                    child: CustomPaint(size: const Size(595, 842), painter: p))),
+              ] else if (step == 2) ...[
                 Container(
                   decoration: BoxDecoration(
                     color: const Color(0xffe6f6ed),
@@ -753,7 +782,7 @@ class _QuotationState extends State<Quotation> {
                       child: Text(
                         opened
                             ? 'Only confirm if you tapped Send in WhatsApp.'
-                            : 'Review the number and tap Send in WhatsApp.',
+                            : asPdf ? 'Check the document and recipient before sending.' : 'Review the number and tap Send in WhatsApp.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: 13),
                       ),
@@ -773,6 +802,8 @@ class _QuotationState extends State<Quotation> {
                         : () {
                             if (opened && step == 2) {
                               mark();
+                            } else if (step == 2 && asPdf) {
+                              shareDocument();
                             } else if (step == 2) {
                               launch();
                             } else if (validate()) {
@@ -791,8 +822,8 @@ class _QuotationState extends State<Quotation> {
                           ? 'I sent it · Mark as sent'
                           : [
                               'Preview quotation',
-                              'Review WhatsApp message',
-                              'Open WhatsApp',
+                              asPdf ? 'Review PDF' : 'Review WhatsApp message',
+                              asPdf ? (kIsWeb ? 'Download PDF' : 'Share PDF') : 'Open WhatsApp',
                             ][step],
                       style: const TextStyle(
                         fontSize: 16,
