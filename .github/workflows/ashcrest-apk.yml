@@ -1,0 +1,29 @@
+name: Ashcrest Android APK
+on:
+  push:
+    branches: ['ashcrest/apk-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm64
+      - run: |
+          cp build/app/outputs/flutter-apk/app-release.apk Ashcrest-1.14.5-arm64.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify Ashcrest-1.14.5-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ashcrest-1.14.5-arm64
+          path: Ashcrest-1.14.5-arm64.apk
