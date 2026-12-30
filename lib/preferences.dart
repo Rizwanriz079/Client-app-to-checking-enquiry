@@ -149,6 +149,19 @@ extension _Preferences on _AgendaState {
                                 ],
                               ),
                             ],
+                            if (!widget.team!.admin && widget.team!.canAddStaff)
+                              ListTile(
+                                leading: const Icon(Icons.person_add_alt),
+                                title: const Text('Add employee'),
+                                subtitle: Text(widget.team!.state['department']),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () async {
+                                  await Navigator.push<void>(ctx, MaterialPageRoute(
+                                    builder: (_) => TeamSetup(team: widget.team!),
+                                  ));
+                                  if (mounted) await refresh();
+                                },
+                              ),
                             if (widget.team!.can('export') ||
                                 (widget.team!.can('import') &&
                                     widget.team!.can('create')))

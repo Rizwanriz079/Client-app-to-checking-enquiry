@@ -14,6 +14,12 @@ class Team {
 
   bool can(String right) => state['rights'].contains(right);
   bool get admin => state['role'] == 'Super Admin';
+  bool get canAddStaff => admin || (
+    can('view') && can('add_staff') &&
+    (state['department'] ?? '').toString().trim().isNotEmpty &&
+    (state['role'] == 'Manager' ||
+      (state['role'] == 'Employee' && staffTitle(state).toLowerCase() == 'sales manager'))
+  );
   String get brand => state['profile']['company'];
   List<Data> get activeRows => List<Data>.from(
     state['tasks'],

@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
     const { data: { user }, error } = await caller.auth.getUser(authorization.slice(7));
     if (error || !user) return reply(401, "Sign in again");
     const grant = await caller.rpc("ashcrest_can_provision");
-    if (grant.error || grant.data !== true) return reply(403, "Super Admin required");
+    if (grant.error || grant.data !== true) return reply(403, "Employee creation not authorized");
     const { login, password, role, department, name, rights } = await req.json();
     if (![login, password, name, department].every(v => typeof v === "string" && v.trim())
         || password.length < 12 || new TextEncoder().encode(password).length > 72

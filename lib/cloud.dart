@@ -147,7 +147,7 @@ class CloudTeam extends Team {
   }
 
   Future<void> provision(Data employee, String temporary) async {
-    if (!admin) throw Exception('Super Admin only');
+    if (!canAddStaff) throw Exception('Employee creation is restricted.');
     if (temporary.trim().isEmpty ||
         temporary.length < 12 ||
         utf8.encode(temporary).length > 72) {

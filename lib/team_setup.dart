@@ -27,7 +27,8 @@ const grants = {
   'import': 'Import',
   'export': 'Export',
   'team': 'View all company leads',
-  'assign': 'Assign leads',
+  'assign': 'Assign leads and jobs',
+  'add_staff': 'Add employees in own department (managers only)',
   'voice': 'Voice input',
   'catalogue': 'Manage catalogue (manager access)',
   'finance': 'Payments and commission',
@@ -169,6 +170,14 @@ class _TeamSetupState extends State<TeamSetup> {
   @override
   void initState() {
     super.initState();
+    if (!team.admin && team.canAddStaff) {
+      dept = team.state['department'];
+      role = 'Employee';
+      rights.addAll(['view', if (team.can('edit')) 'edit']);
+      groups = {dept: {role: rights.toList()}};
+      step = 5;
+      return;
+    }
     groups = loadGroups(team);
     if (!widget.firstRun &&
         !widget.departments &&
@@ -234,7 +243,7 @@ class _TeamSetupState extends State<TeamSetup> {
   }
 
   Future<void> next({bool another = false}) async {
-    if (!team.admin || busy) return;
+    if (busy || !team.canAddStaff || (!team.admin && step != 5)) return;
     FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
@@ -341,7 +350,7 @@ class _TeamSetupState extends State<TeamSetup> {
   );
   @override
   Widget build(BuildContext context) {
-    if (!team.admin) {
+    if (!team.canAddStaff || (!team.admin && step != 5)) {
       return const Scaffold(body: Center(child: Text('Super Admin only')));
     }
     return PopScope(
@@ -468,13 +477,18 @@ class _TeamSetupState extends State<TeamSetup> {
                           Icons.badge_outlined,
                           'Team assignment',
                         ),
-                        rolePicker(
+                        if (!team.admin) ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(dept),
+                          subtitle: const Text('Employee'),
+                          trailing: const Icon(Icons.lock_outline),
+                        ) else rolePicker(
                           'Department',
                           dept,
                           groups.keys.where((d) => groups[d]!.isNotEmpty),
                           (v) => setState(() => chooseDept(v)),
                         ),
-                        if (dept.isNotEmpty)
+                        if (team.admin && dept.isNotEmpty)
                           rolePicker(
                             'Role',
                             role,
