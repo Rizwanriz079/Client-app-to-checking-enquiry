@@ -1,9 +1,39 @@
+import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridge/tasks.dart';
 import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test('10000 enquiries across six weekly buckets',(){
+    final end=DateTime(2026,12,30);
+    final tasks=List.generate(10000,(i)=>Task(i+1,'Client','Site',
+      i.isEven ? Activity.confirmed : Activity.enquiry,end,false,[],
+      received:end.subtract(Duration(days:i%35))));
+    final bins=trendBins(tasks,end,1);
+    expect(bins.fold<int>(0,(n,b)=>n+b.total),10000);
+    expect(bins.fold<int>(0,(n,b)=>n+b.won),5000);
+  });
+  for(final width in [360.0,1280.0]){
+    testWidgets('Lead layouts and quick actions at $width', (tester) async {
+      tester.view.devicePixelRatio=1;
+      tester.view.physicalSize=Size(width,900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final due=DateTime.now().add(const Duration(days:10));
+      await tester.pumpWidget(RidgeApp(preview:[
+        Task(1,'Customer','Calicut',Activity.enquiry,due,false,[],phone:'9876543210',heat:Heat.hot)
+      ]));
+      await tester.pump();
+      for(final label in ['List view','Card view']){
+        await tester.tap(find.byTooltip(label));
+        await tester.pump(const Duration(milliseconds:300));
+        expect(find.byTooltip('WhatsApp'),findsOneWidget);
+        expect(find.byTooltip('Call'),findsOneWidget);
+        expect(tester.takeException(),isNull);
+      }
+    });
+  }
   test('WhatsApp shortcut respects both admin controls',(){
     expect(allowLeadChat({},true,[]),isTrue);
     expect(allowLeadChat({},false,['view']),isFalse);

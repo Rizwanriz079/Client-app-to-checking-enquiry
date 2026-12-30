@@ -378,85 +378,37 @@ extension _Workspace on _AgendaState {
   }
 
   Widget overview(DateTime now, bool wide) {
-    final open = dated.where((t) => t.open).length;
-    final follow = pendingFor(dated, now).length;
-    final quotes = dated.where((t) => t.stage == Activity.quoted).length;
+    final rows=dated;
+    final open=rows.where((t)=>t.open).length;
+    final follow=pendingFor(rows,now).length;
+    final won=rows.where(wonWork).length;
     return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: panel(color: look.deep, radius: 19),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FractionallySizedBox(
-                widthFactor: wide ? 0.56 : .65,
-                heightFactor: 1,
-                child: Image.asset(
-                  'assets/kerala.png',
-                  fit: BoxFit.cover,
-                  alignment: const Alignment(.95, .38),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    look.deep,
-                    look.deep,
-                    look.deep.withValues(alpha: .84),
-                    look.deep.withValues(alpha: .05),
-                  ],
-                  stops: [0, wide ? 0.44 : .35, wide ? 0.59 : .55, 1],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.all(wide ? 26 : 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${week[now.weekday - 1]}  ·  ${brief(now)}',
-                  style: type(13, color: Colors.white),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: wide ? 44 : 22,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in [
-                      (open, 'Open leads'),
-                      (follow, 'Follow-ups'),
-                      if (wide && cloud?.quotes != false)
-                        (quotes, 'Quotes sent'),
-                    ])
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${m.$1}',
-                            style: type(
-                              wide ? 30 : 26,
-                              color: Colors.white,
-                              weight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(m.$2, style: type(13, color: Colors.white)),
-                        ],
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+      decoration:BoxDecoration(
+        gradient:LinearGradient(colors:[look.deep,look.main],begin:Alignment.topLeft,end:Alignment.bottomRight),
+        borderRadius:BorderRadius.circular(20)),
+      padding:EdgeInsets.all(wide ? 24 : 16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[
+          const Icon(Icons.insights_rounded,color:Colors.white,size:20),
+          const SizedBox(width:8),
+          Expanded(child:Text(period==null ? 'Sales overview' : 'Selected dates',style:type(14,color:Colors.white))),
+          Text(brief(now),style:type(13,color:Colors.white70)),
+        ]),
+        const SizedBox(height:16),
+        Row(children:[
+          for(final m in [(open,'Open leads'),(follow,'Follow-ups'),(won,'Jobs won')])
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              FittedBox(child:Text('${m.$1}',style:type(wide ? 32 : 26,color:Colors.white,weight:FontWeight.bold))),
+              Text(m.$2,style:type(13,color:Colors.white)),
+            ])),
+        ]),
+        const SizedBox(height:16),
+        LinearProgressIndicator(value:rows.isEmpty ? 0 : won/rows.length,
+          color:const Color(0xffff9958),backgroundColor:Colors.white24,minHeight:5,borderRadius:BorderRadius.circular(5)),
+        const SizedBox(height:6),
+        Text(rows.isEmpty ? 'No enquiries in this period' : '${(won*100/rows.length).toStringAsFixed(1)}% conversion  ·  ${rows.length} enquiries',
+          style:type(12,color:Colors.white)),
+      ]));
   }
 
   Widget filters() => Wrap(
@@ -736,21 +688,34 @@ extension _Workspace on _AgendaState {
     final badge = tag(t.heat?.label ?? 'Unrated', priority(t.heat));
     if(tab==1 && (!wide || cardLayout==true)){
       final cards = cardLayout ?? true;
+      if(!cards) return Material(
+        color:Colors.white,
+        child:InkWell(onTap:()=>edit(t),child:Container(
+          padding:const EdgeInsets.symmetric(horizontal:10,vertical:9),
+          decoration:const BoxDecoration(border:Border(bottom:BorderSide(color:line))),
+          child:Row(children:[
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(t.name,style:type(15,weight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),
+              Text([t.location,t.stage.label].where((v)=>v.isNotEmpty).join(' · '),style:type(12,color:muted),maxLines:1,overflow:TextOverflow.ellipsis),
+              Wrap(spacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+                Text(t.heat?.label ?? 'Unrated',style:type(12,color:priority(t.heat))),timing(t,now)]),
+            ])),control(t),
+          ]))));
       return Container(
-        margin: EdgeInsets.only(bottom: cards ? 12 : 1),
+        margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(color: Colors.white,
-          borderRadius:BorderRadius.circular(cards ? 18 : 4),
-          border:cards ? Border.all(color:line) : null),
+          borderRadius:BorderRadius.circular(18),
+          border:Border.all(color:line)),
         child:Material(color:Colors.transparent,child:InkWell(
           borderRadius:BorderRadius.circular(16),onTap:()=>edit(t),
-          child:Padding(padding:EdgeInsets.all(cards ? 14 : 9),
+          child:Padding(padding:const EdgeInsets.all(14),
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               Row(children:[Expanded(child:person(t)),control(t)]),
-              if(cards) const Divider(height:24) else const SizedBox(height:6),
+              const Divider(height:24),
               Wrap(spacing:10,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
-                badge,stage(t),if(!cards) timing(t,now),
+                badge,stage(t),
               ]),
-              if(cards)...[
+              ...[
                 const SizedBox(height:10),
                 Row(children:[Expanded(child:Text(t.phone.isEmpty ? 'No phone' : t.phone,
                   style:type(13,color:muted),overflow:TextOverflow.ellipsis)),Flexible(child:timing(t,now))]),
@@ -851,10 +816,11 @@ extension _Workspace on _AgendaState {
                             SizedBox(height: wide ? 22 : 10),
                             if (tab == 1) ...[
                               overview(now, wide),
-                              dateControl(),
+                              const SizedBox(height:8),
+                              Row(children:[Expanded(child:dateControl()),layoutPicker(cardLayout ?? !wide,changeLayout)]),
                             ],
                             if (tab == 0) dateStrip(),
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 8),
                             Row(
                               children: [
                                 Expanded(
@@ -863,7 +829,7 @@ extension _Workspace on _AgendaState {
                                     style: type(21, weight: FontWeight.w700),
                                   ),
                                 ),
-                                if(tab==1) layoutPicker(cardLayout ?? !wide,changeLayout),
+                                
                                 if (tab == 1 && widget.team?.admin == true)
                                   IconButton(
                                     onPressed: bin,

@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.ridge.followups.nextapp"
+        applicationId = "com.ashcrest.roofings.crm115"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
@@ -50,3 +50,4 @@ flutter {
 }
 
 dependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4") }
+
