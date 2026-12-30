@@ -388,7 +388,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ashcrest Roofings ${const String.fromEnvironment("FLUTTER_BUILD_NAME",defaultValue:"1.17.0")}',
+                            'Ashcrest Roofings ${const String.fromEnvironment("ASHCREST_VERSION",defaultValue:"1.17.0")}',
                             style: type(12, color: muted),
                           ),
                         ),

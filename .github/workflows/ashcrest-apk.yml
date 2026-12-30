@@ -21,7 +21,7 @@ jobs:
       - run: flutter pub get
       - run: flutter test test/ashcrest_workflow_test.dart
       - run: |
-          flutter build apk --dart-define=FLUTTER_BUILD_NAME=$(awk '/^version:/ {split($2,v,"[+]");print v[1]}' pubspec.yaml) --release --target-platform android-arm64
+          flutter build apk --dart-define=ASHCREST_VERSION=$(awk '/^version:/ {split($2,v,"[+]");print v[1]}' pubspec.yaml) --release --target-platform android-arm64
       - run: |
           cp build/app/outputs/flutter-apk/app-release.apk Ashcrest-1.17.0-arm64.apk
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify Ashcrest-1.17.0-arm64.apk
