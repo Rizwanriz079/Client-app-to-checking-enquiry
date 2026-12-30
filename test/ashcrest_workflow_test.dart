@@ -5,6 +5,7 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test("10000 repeating leads stay within capacity",(){final now=DateTime(2026,12,30,15);final tasks=List.generate(10000,(i)=>Task(i+1,"Customer","Site",Activity.enquiry,now.add(Duration(minutes:i+1)),true,[]));final planned=plan(tasks,now);expect(planned.length,60);expect(planned.last.task.id,60);expect(plan(tasks.take(1).toList(),now).last.id,159);});
   test("Gallery keeps legacy cover and ordered photos",(){expect(productPhotos({"photo":"a","photos":["a","b"]}),["a","b"]);expect(productPhotos({"photo":"x"}),["x"]);expect(productPhotos(null),isEmpty);});
   test("Evening check respects minutes and off",(){final now=DateTime(2026,12,30,15);final tasks=[Task(7,"Customer","Site",Activity.enquiry,now.add(const Duration(hours:3)),false,[])];expect(schedule(tasks,now,hour:18,minute:35).last.time,DateTime(2026,12,30,18,35));expect(schedule(tasks,now,hour:0).length,1);});
   test('10000 enquiries across six weekly buckets',(){

@@ -174,19 +174,23 @@ List<Alert> plan(List<Task> tasks, DateTime now, {int capacity = 60}) {
       if (!t.repeat) continue;
       next = next.add(Duration(days: now.difference(next).inDays + 1));
     }
-    for (int i = 0; i < (t.repeat ? capacity : 1); i++) {
-      queue.add((
-        task: t,
-        time: next.add(Duration(days: i)),
-        id: t.id * 100 + i,
-      ));
+    queue.add((task:t, time:next, id:t.id*100));
+  }
+  int compare(Alert a, Alert b) => a.time.compareTo(b.time) != 0
+      ? a.time.compareTo(b.time) : a.id.compareTo(b.id);
+  queue.sort(compare);
+  // Only the first capacity leads can contribute a repeat to this window.
+  if(queue.length>capacity) queue.length=capacity;
+  final first=queue.toList();
+  for(final item in first){
+    if(!item.task.repeat) continue;
+    for(int i=1;i<capacity;i++){
+      final time=item.time.add(Duration(days:i));
+      if(first.length==capacity && time.isAfter(first.last.time))break;
+      queue.add((task:item.task,time:time,id:item.id+i));
     }
   }
-  queue.sort(
-    (a, b) => a.time.compareTo(b.time) != 0
-        ? a.time.compareTo(b.time)
-        : a.id.compareTo(b.id),
-  );
+  queue.sort(compare);
   return queue.take(capacity).toList();
 }
 

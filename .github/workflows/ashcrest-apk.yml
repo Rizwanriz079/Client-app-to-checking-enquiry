@@ -18,7 +18,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: dart format lib test
       - run: flutter pub get
       - run: flutter test test/ashcrest_workflow_test.dart
       - run: flutter build apk --release --target-platform android-arm64
