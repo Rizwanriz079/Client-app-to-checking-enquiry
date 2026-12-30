@@ -6,6 +6,7 @@ const ink = Color(0xff172538),
     red = Color(0xffbf323e);
 
 enum Look {
+  mono('Black & White', Color(0xff161616), Color(0xff050505), Color(0xfff5f5f5)),
   lagoon('Lagoon', teal, Color(0xff073f40), Color(0xfff1f6f5)),
   ocean('Atlantic', Color(0xff2856b9), Color(0xff142e63), Color(0xfff3f6fd)),
   clay('Terracotta', Color(0xffa2422a), Color(0xff512e29), Color(0xfffaf5f1));
@@ -23,7 +24,10 @@ enum Look {
       colorScheme: ColorScheme.fromSeed(seedColor: main).copyWith(
         primary: main,
         secondary: main,
-        onSurface: ink,
+        onSurface: this==Look.mono ? Colors.black : ink,
+        onPrimary: Colors.white,
+        primaryContainer: soft,
+        onPrimaryContainer: deep,
         surface: Colors.white,
         outlineVariant: line,
       ),
@@ -133,19 +137,6 @@ class _RidgeAppState extends State<RidgeApp> {
     if (widget.preview == null) {
       try {
         await SharedPreferencesAsync().setString('ridgeLook', l.name);
-        if (!kIsWeb && await Launcher.stored() == Launcher.automatic) {
-          try {
-            await Launcher.automatic.apply(l);
-          } catch (_) {
-            messenger.currentState?.showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Theme changed. Check your app icon in Settings.',
-                ),
-              ),
-            );
-          }
-        }
       } catch (_) {
         if (mounted) {
           messenger.currentState?.showSnackBar(
@@ -158,9 +149,11 @@ class _RidgeAppState extends State<RidgeApp> {
     }
   }
 
+  final navigation = GlobalKey<NavigatorState>();
   final messenger = GlobalKey<ScaffoldMessengerState>();
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: navigation,
     scaffoldMessengerKey: messenger,
     debugShowCheckedModeBanner: false,
     title: 'Ashcrest Roofings',
@@ -210,7 +203,7 @@ Future<void> selectLook(BuildContext context) async {
             Text('Appearance', style: type(22, weight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text(
-              'Choose a theme for this device.',
+              'Changes colours only. Set the home screen icon separately.',
               style: type(14, color: muted),
             ),
             for (final l in Look.values)
@@ -260,4 +253,5 @@ Future<void> selectLook(BuildContext context) async {
     await app.change(choice);
   }
 }
+
 

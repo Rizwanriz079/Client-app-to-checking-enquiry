@@ -343,7 +343,7 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> refresh({bool ask = false, bool test = false}) {
+  Future<void> refresh({bool ask = false, AlertTone? test}) {
     if (kIsWeb || !useAlerts) {
       allowed = true;
       return Future.value();
@@ -364,17 +364,17 @@ class _AgendaState extends State<Agenda> with WidgetsBindingObserver {
           setStateIfActive('Notifications are off. Tap to allow reminders.');
           return;
         }
-        if (test) {
+        if (test!=null) {
           operation = 'send the test notification';
-          await service.test();
+          await service.test(test);
         }
         operation = 'schedule reminders';
         final own = reminderTasks;
         final now = DateTime.now();
-        final key = jsonEncode([rules.hour,rules.minute,now.millisecondsSinceEpoch ~/ 60000,
+        final key = jsonEncode([rules.tone.name,rules.hour,rules.minute,now.millisecondsSinceEpoch ~/ 60000,
           for(final t in own) [t.id,t.name,t.site,t.due.millisecondsSinceEpoch,t.repeat,t.stage.name]]);
         if (!ask && lastSchedule == key && !issue.startsWith('Could not')) return;
-        final scheduled = await service.sync(own, hour: rules.hour, minute: rules.minute);
+        final scheduled = await service.sync(own, tone:rules.tone, hour: rules.hour, minute: rules.minute);
         lastSchedule = key;
         issue = own.any((t) => t.open && (t.repeat || t.due.isAfter(now)) && !scheduled.contains(t.id))
             ? 'Only the next 60 alerts fit. Reopen regularly to refill.'
@@ -661,5 +661,6 @@ Future<void> contact(BuildContext context, Task t, {bool map = false}) async {
     );
   }
 }
+
 
 

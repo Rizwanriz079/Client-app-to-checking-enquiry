@@ -1,7 +1,7 @@
 part of 'main.dart';
 
 enum Launcher {
-  automatic('Follow app theme', teal),
+  automatic('Match current theme once', teal),
   tealIcon('Teal', teal),
   black('Black', Color(0xff101113)),
   white('White', Colors.white),
@@ -14,6 +14,7 @@ enum Launcher {
   Launcher resolve(Look l) => this != automatic
       ? this
       : switch (l) {
+          Look.mono => black,
           Look.lagoon => tealIcon,
           Look.ocean => atlantic,
           Look.clay => terracotta,
@@ -26,7 +27,7 @@ enum Launcher {
 
   Future<void> apply(Look look) async {
     await channel.invokeMethod<void>('set', resolve(look).label);
-    await SharedPreferencesAsync().setString('launcherChoice', name);
+    await SharedPreferencesAsync().setString('launcherChoice', resolve(look).name);
   }
 }
 
@@ -115,7 +116,7 @@ Future<void> chooseLauncher(BuildContext context) async {
         ),
       ),
     );
-    if (value == null) return;
+    if (value == null || value.resolve(look)==current) return;
     await value.apply(look);
     if (messenger.mounted) {
       messenger.showSnackBar(
@@ -134,3 +135,4 @@ Future<void> chooseLauncher(BuildContext context) async {
     }
   }
 }
+

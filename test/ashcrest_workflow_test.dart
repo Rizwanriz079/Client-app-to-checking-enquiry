@@ -1,3 +1,4 @@
+import 'package:ridge/alerts.dart';
 import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridge/tasks.dart';
@@ -5,6 +6,35 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test('Sound choices persist and have separate channels',(){
+    expect(Rules().tone, AlertTone.chime);
+    expect(Rules({'tone':'invalid'}).tone, AlertTone.chime);
+    expect(AlertTone.values.map((t)=>t.channel).toSet().length,3);
+    for(final tone in AlertTone.values){
+      final rules=Rules({'tone':tone.name});
+      expect(Rules(rules.values).tone,tone);
+      expect(Reminders.details(tone,true).android!.channelId,tone.channel);
+    }
+  });
+  testWidgets('Changing appearance keeps the open Settings route and agenda', (tester) async {
+    await tester.pumpWidget(const RidgeApp(preview: []));
+    await tester.pump();
+    final before=tester.state(find.byType(Agenda));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Advanced'), findsNothing);
+    final change=selectLook(tester.element(find.text('Settings').first));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Black & White'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Black & White'));
+    await tester.pumpAndSettle();
+    await change;
+    await tester.pumpAndSettle();
+    expect(lookOf(tester.element(find.text('Settings').first)),Look.mono);
+    expect(tester.state(find.byType(Agenda,skipOffstage:false)),same(before));
+    await tester.pumpWidget(const RidgeApp(preview: []));
+  });
   test("10000 repeating leads stay within capacity",(){final now=DateTime(2026,12,30,15);final tasks=List.generate(10000,(i)=>Task(i+1,"Customer","Site",Activity.enquiry,now.add(Duration(minutes:i+1)),true,[]));final planned=plan(tasks,now);expect(planned.length,60);expect(planned.last.task.id,60);expect(plan(tasks.take(1).toList(),now).last.id,159);});
   test("Gallery keeps legacy cover and ordered photos",(){expect(productPhotos({"photo":"a","photos":["a","b"]}),["a","b"]);expect(productPhotos({"photo":"x"}),["x"]);expect(productPhotos(null),isEmpty);});
   test("Evening check respects minutes and off",(){final now=DateTime(2026,12,30,15);final tasks=[Task(7,"Customer","Site",Activity.enquiry,now.add(const Duration(hours:3)),false,[])];expect(schedule(tasks,now,hour:18,minute:35).last.time,DateTime(2026,12,30,18,35));expect(schedule(tasks,now,hour:0).length,1);});
@@ -84,5 +114,6 @@ void main() {
     expect(team.canAddStaff, isFalse);
   });
 }
+
 
 

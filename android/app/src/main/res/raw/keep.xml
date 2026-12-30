@@ -1,1 +1,2 @@
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_ridge,@raw/ashcrest_chime"/>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_ridge,@raw/ashcrest_chime,@raw/ashcrest_soft,@raw/ashcrest_pulse"/>
+

@@ -4,16 +4,25 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'tasks.dart';
 
+enum AlertTone {
+  chime('Classic', 'Three-second chime'),
+  soft('Light', 'One gentle bell'),
+  pulse('Pulse', 'Three quick alerts');
+  const AlertTone(this.label,this.hint);
+  final String label, hint;
+  String get resource => 'ashcrest_$name';
+  String get channel => 'ashcrest_followups_v5_$name';
+}
 class Reminders {
   final plugin = FlutterLocalNotificationsPlugin();
-  static NotificationDetails details([bool follow = false]) =>
+  static NotificationDetails details(AlertTone tone,[bool follow = false]) =>
       NotificationDetails(
         android: AndroidNotificationDetails(
-          'ashcrest_followups_v4',
-          'Customer follow-ups',
+          tone.channel,
+          'Customer follow-ups · ${tone.label}',
           importance: Importance.high,
           priority: Priority.high,
-          sound: RawResourceAndroidNotificationSound('ashcrest_chime'),
+          sound: RawResourceAndroidNotificationSound(tone.resource),
           playSound: true,
           enableVibration: true,
           vibrationPattern: Int64List.fromList([0, 280, 180, 280, 180, 350]),
@@ -76,11 +85,13 @@ class Reminders {
           tap('${r.payload}|${r.actionId ?? ''}'),
     );
     final android = plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    await android?.createNotificationChannel(const AndroidNotificationChannel(
-      'ashcrest_followups_v4', 'Customer follow-ups',
+    for(final tone in AlertTone.values) {
+    await android?.createNotificationChannel(AndroidNotificationChannel(
+      tone.channel, 'Customer follow-ups · ${tone.label}',
       importance: Importance.high, enableVibration: true,
-      sound: RawResourceAndroidNotificationSound('ashcrest_chime'),
+      sound: RawResourceAndroidNotificationSound(tone.resource),
     ));
+    }
     final r =
         (await plugin.getNotificationAppLaunchDetails())?.notificationResponse;
     return r == null ? null : '${r.payload}|${r.actionId ?? ""}';
@@ -107,18 +118,18 @@ class Reminders {
     return (await ios?.checkPermissions())?.isEnabled ?? false;
   }
 
-  Future<void> test() => plugin.show(
+  Future<void> test(AlertTone tone) => plugin.show(
     id: 1,
     title: 'Ashcrest Roofings · Sound test',
-    body: 'Follow-up alert',
-    notificationDetails: details(),
+    body: tone.label,
+    notificationDetails: details(tone),
   );
-  Future<Set<int>> sync(List<Task> tasks, {int hour = 18, int minute = 0}) async {
+  Future<Set<int>> sync(List<Task> tasks, {int hour = 18, int minute = 0,required AlertTone tone}) async {
     final alerts = schedule(tasks, DateTime.now(), hour: hour, minute: minute);
     final wanted = {
       for (final a in alerts)
         a.id:
-            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|alert-v4|${a.task.site}',
+            '${a.task.id}|${a.task.due.millisecondsSinceEpoch}|${a.task.stage.name}|${a.time.millisecondsSinceEpoch}|${a.task.name}|${tone.channel}|${a.task.site}',
     };
     final pending = await plugin.pendingNotificationRequests();
     final unchanged = <int>{};
@@ -138,7 +149,7 @@ class Reminders {
             ? 'Still pending · ${a.task.site} · Update follow-up'
             : '${a.task.site} · Tap to update or snooze',
         scheduledDate: tz.TZDateTime.from(a.time, tz.UTC),
-        notificationDetails: details(true),
+        notificationDetails: details(tone,true),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         payload: wanted[a.id],
       );
@@ -146,4 +157,5 @@ class Reminders {
     return alerts.map((a)=>a.task.id).toSet();
   }
 }
+
 

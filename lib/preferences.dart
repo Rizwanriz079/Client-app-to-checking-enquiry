@@ -28,6 +28,7 @@ class Rules {
         'missed': 120,
         ...?prefs,
       };
+  AlertTone get tone => AlertTone.values.where((t)=>t.name==values['tone']).firstOrNull ?? AlertTone.chime;
   int get hour => values['hour'];
   int get minute => values['minute'] ?? 0;
   int get quoteHours => values['quoted'] ~/ 60;
@@ -50,30 +51,47 @@ extension _Preferences on _AgendaState {
               value: draft.values[key],
               onChanged: (v) => update(() => draft.values[key] = v),
             );
-            Widget choice(String key, String label, List<int> options) =>
-                ListTile(
-                  title: Text(label, style: type(15)),
-                  trailing: DropdownButton<int>(
-                    value: draft.values[key],
-                    items: [
-                      for (final v in options)
-                        DropdownMenuItem(
-                          value: v,
-                          child: Text(
-                            key == 'hour'
-                                ? (v == 0
-                                      ? 'Off'
-                                      : clockText(DateTime(2026, 1, 1, v)))
-                                : durationLabel(v),
-                            style: type(14),
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) update(() => draft.values[key] = v);
-                    },
-                  ),
-                );
+            Future<void> preview(AlertTone tone) async {
+              try{
+                final p=player??=audio.AudioPlayer();
+                await p.stop();
+                final bytes=await rootBundle.load('android/app/src/main/res/raw/${tone.resource}.wav');
+                if(!ctx.mounted)return;
+                await p.play(audio.BytesSource(bytes.buffer.asUint8List(bytes.offsetInBytes,bytes.lengthInBytes),mimeType:'audio/wav'));
+              } catch(_){
+                if(ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Cannot play preview. Try a test notification.')));
+              }
+            }
+            Widget choice(String key,String label,List<int> options) {
+              final selected=draft.values[key] as int;
+              final color=Theme.of(ctx).colorScheme.primary;
+              return ListTile(
+                title:Text(label,style:type(15)),
+                trailing:Container(
+                  padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),
+                  decoration:panel(color:lookOf(ctx).soft,radius:12),
+                  child:Row(mainAxisSize:MainAxisSize.min,children:[
+                    Text(durationLabel(selected),style:type(14,color:color,weight:FontWeight.bold)),
+                    const SizedBox(width:6),Icon(Icons.schedule,size:17,color:color),
+                  ])),
+                onTap:()async{
+                  final value=await showModalBottomSheet<int>(context:ctx,showDragHandle:true,useSafeArea:true,
+                    builder:(sheet)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(20,0,20,24),
+                    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      Text(label,style:heading),
+                      const SizedBox(height:5),
+                      const Text('Choose how long to wait before the next follow-up.'),
+                      const SizedBox(height:16),
+                      Wrap(spacing:8,runSpacing:8,children:[
+                        for(final v in options) ChoiceChip(
+                          label:Text(durationLabel(v)),selected:v==selected,
+                          onSelected:(_)=>Navigator.pop(sheet,v)),
+                      ]),
+                    ]))));
+                  if(value!=null && ctx.mounted)update(()=>draft.values[key]=value);
+                },
+              );
+            }
             return Scaffold(
               appBar: AppBar(centerTitle: false, title: const Text('Settings')),
               body: SafeArea(
@@ -163,31 +181,6 @@ extension _Preferences on _AgendaState {
                                   if (mounted) await refresh();
                                 },
                               ),
-                            if (widget.team!.can('export') ||
-                                (widget.team!.can('import') &&
-                                    widget.team!.can('create')))
-                              ExpansionTile(title:const Text('Advanced'),children:[
-                              ListTile(
-                                leading: const Icon(Icons.storage_outlined),
-                                title: const Text('Transfer leads'),
-                                subtitle: const Text('Preview, export or import lead records as JSON'),
-                                onTap: () async {
-                                  await Navigator.push(
-                                    ctx,
-                                    MaterialPageRoute(
-                                      builder: (_) => Accounts(
-                                        session: widget.team,
-                                        start: 'data',
-                                      ),
-                                    ),
-                                  );
-                                  if (mounted) {
-                                    tasks = widget.team!.leads;
-                                    redraw();
-                                    await refresh();
-                                  }
-                                },
-                              )]),
                             if (cloud?.can('view') == true)
                               ListTile(
                                 leading: const Icon(Icons.roofing),
@@ -288,27 +281,23 @@ extension _Preferences on _AgendaState {
                                 ),
                               if(!kIsWeb) ...[
                                 const Divider(),
-                                ListTile(
-                                  leading: const Icon(Icons.volume_up_outlined),
-                                  title: const Text('Test reminder sound'),
-                                  subtitle:const Text('Preview at media volume'),
-                                  onTap:() async {
-                                    try{
-                                      final p=player??=audio.AudioPlayer();
-                                      await p.stop();
-                                      final bytes=await rootBundle.load('android/app/src/main/res/raw/ashcrest_chime.wav');
-                                      await p.play(audio.BytesSource(bytes.buffer.asUint8List(bytes.offsetInBytes,bytes.lengthInBytes),mimeType:'audio/wav'));
-                                    }catch(_){
-                                      if(ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Cannot play preview. Try a test notification.')));
-                                    }
-                                  },
-                                ),
+                                const ListTile(title:Text('Reminder sound'),subtitle:Text('Tap play to preview. Save reminders to apply.')),
+                                for(final tone in AlertTone.values)
+                                  ListTile(
+                                    selected:draft.tone==tone,
+                                    selectedTileColor:lookOf(ctx).soft,
+                                    leading:Icon(draft.tone==tone?Icons.check_circle:Icons.radio_button_unchecked),
+                                    title:Text(tone.label),
+                                    subtitle:Text(tone.hint),
+                                    trailing:IconButton(tooltip:'Play ${tone.label}',icon:const Icon(Icons.play_circle_outline),onPressed:()=>preview(tone)),
+                                    onTap:()=>update(()=>draft.values['tone']=tone.name),
+                                  ),
                                 ListTile(
                                   leading:const Icon(Icons.notifications_active_outlined),
                                   title:const Text('Send test notification'),
                                   subtitle:const Text('Uses notification volume'),
                                   onTap:() async {
-                                    await refresh(ask:true,test:true);
+                                    await refresh(ask:true,test:draft.tone);
                                     if(ctx.mounted) {
                                       update((){});
                                       ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(issue.isEmpty?'Test sent. If silent, check Customer follow-ups in notification settings.':issue)));
@@ -399,7 +388,7 @@ extension _Preferences on _AgendaState {
                         const SizedBox(height: 16),
                         Center(
                           child: Text(
-                            'Ashcrest Roofings 1.14.2',
+                            'Ashcrest Roofings ${const String.fromEnvironment("FLUTTER_BUILD_NAME",defaultValue:"1.17.0")}',
                             style: type(12, color: muted),
                           ),
                         ),
@@ -566,5 +555,6 @@ extension _Preferences on _AgendaState {
     );
   }
 }
+
 
 
