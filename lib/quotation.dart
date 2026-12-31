@@ -159,7 +159,7 @@ class Quotation extends StatefulWidget {
 
 class _QuotationState extends State<Quotation> {
   late Task current = widget.client;
-  late final phone = TextEditingController(text: current.phone);
+  late final phone = TextEditingController(text: localNumber(current.phone));
   late final area = TextEditingController(
     text: current.area > 0 ? plain(current.area) : '',
   );
@@ -301,10 +301,10 @@ class _QuotationState extends State<Quotation> {
       );
       return false;
     }
-    if (phone.text.trim().isNotEmpty && whatsappPhone(phone.text) == null) {
+    if (!tenDigits(phone.text) || whatsappPhone(phone.text) == null) {
       setState(
         () => error =
-            'Enter a 10-digit Indian mobile or use + and the country code.',
+            'Enter a 10-digit WhatsApp mobile number starting with 6, 7, 8 or 9.',
       );
       return false;
     }
@@ -413,6 +413,7 @@ class _QuotationState extends State<Quotation> {
           error = '';
           opened = false;
         }),
+        inputFormatters: mobile ? phoneInputs : decimalInputs,
         keyboardType: mobile
             ? TextInputType.phone
             : const TextInputType.numberWithOptions(decimal: true),
@@ -421,6 +422,8 @@ class _QuotationState extends State<Quotation> {
           filled: true,
           fillColor: const Color(0xfff8faf9),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          counterText:mobile ? '${c.text.length}/10':null,
+          errorText:mobile && !tenDigits(c.text)?phoneHint:null,
           prefixIcon: mobile ? const Icon(Icons.phone_outlined) : null,
         ),
       );
@@ -656,7 +659,7 @@ class _QuotationState extends State<Quotation> {
                 input('WhatsApp number', phone, mobile: true),
                 const SizedBox(height: 6),
                 const Text(
-                  'India +91 by default. Include +country code elsewhere.',
+                  'Enter 10 digits. India (+91) is added automatically.',
                   style: TextStyle(fontSize: 12, color: Colors.black54),
                 ),
                 const SizedBox(height: 20),
@@ -847,3 +850,4 @@ class _QuotationState extends State<Quotation> {
     );
   }
 }
+

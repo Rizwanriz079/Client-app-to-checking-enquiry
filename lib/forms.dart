@@ -77,6 +77,7 @@ Future<bool> verifyMail(
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
                         child: TextField(
+                          inputFormatters:[FilteringTextInputFormatter.digitsOnly],
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'Email code',
@@ -263,9 +264,7 @@ class _ProductPageState extends State<ProductPage> {
         throw Exception('Fill in all product details.');
       }
       for (final k in productKeys.skip(3)) {
-        if (!number(k).isFinite ||
-            number(k) < 0 ||
-            (k != 'labour' && number(k) == 0)) {
+        if (!validDecimal(data[k]!,digits:k=='size'||k=='coverage'?6:10)||(k!='labour' && number(k)<=0)) {
           throw Exception('Check the $k value.');
         }
       }
@@ -295,6 +294,7 @@ class _ProductPageState extends State<ProductPage> {
     child: TextField(
       controller: inputs[key],
       decoration: InputDecoration(labelText: label, suffixText: unit),
+      inputFormatters:unit==null?null:decimalInputs,
       keyboardType: unit == null
           ? TextInputType.text
           : const TextInputType.numberWithOptions(decimal: true),
@@ -593,4 +593,5 @@ Future<bool> changeTemporary(
       ) ??
       false;
 }
+
 

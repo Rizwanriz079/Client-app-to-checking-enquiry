@@ -1,5 +1,46 @@
 part of 'main.dart';
 
+const phoneHint = 'Enter exactly 10 digits';
+bool tenDigits(String value) => RegExp(r'^[0-9]{10}$').hasMatch(value);
+
+String localNumber(String raw) {
+  final compact = raw.replaceAll(RegExp(r'[\s()-]'), '');
+  if (RegExp(r'^\+?91[0-9]{10}$').hasMatch(compact)) {
+    return compact.substring(compact.length-10);
+  }
+  return RegExp(r'^[0-9]{0,10}$').hasMatch(compact) ? compact : raw;
+}
+
+// Reject excess digits instead of saving the wrong end of a pasted number.
+final phoneInputs = <TextInputFormatter>[
+  TextInputFormatter.withFunction((old, next) {
+    if (next.text == old.text) return next;
+    final clean = localNumber(next.text);
+    if (!RegExp(r'^[0-9]{0,10}$').hasMatch(clean)) {
+      if (old.text.length > 10 && next.text.length < old.text.length) return next;
+      return old;
+    }
+    return clean == next.text ? next : TextEditingValue(
+      text: clean, selection: TextSelection.collapsed(offset:clean.length));
+  }),
+];
+
+bool validDecimal(String text,{int digits=12}) =>
+    RegExp(r'^[0-9]+(?:[.][0-9]{1,2})?$').hasMatch(text) &&
+    text.split('.').first.length<=digits;
+
+final decimalInputs = <TextInputFormatter>[
+  TextInputFormatter.withFunction((old,next) {
+    final s=next.text;
+    if(RegExp(r'^[0-9]*(?:[.][0-9]{0,2})?$').hasMatch(s))return next;
+    if(RegExp(r'^[0-9]{1,3}(?:,[0-9]{2})*,[0-9]{3}(?:[.][0-9]{1,2})?$').hasMatch(s)){
+      final v=s.replaceAll(',','');
+      return TextEditingValue(text:v,selection:TextSelection.collapsed(offset:v.length));
+    }
+    return old;
+  }),
+];
+
 class Editor extends StatefulWidget {
   final CloudTeam? team;
   final Task? task;
@@ -151,8 +192,11 @@ class _EditorState extends State<Editor> {
 
   void save() {
     final now = DateTime.now();
-    if (agreed.text.isNotEmpty &&
-        !RegExp(r'^\d+([.]\d{1,2})?$').hasMatch(agreed.text)) {
+    if (!tenDigits(phone.text)) {
+      setState(()=>error=phoneHint);
+      return;
+    }
+    if (agreed.text.isNotEmpty && !validDecimal(agreed.text)) {
       setState(() => error = 'Check agreed value');
       return;
     }
@@ -167,7 +211,7 @@ class _EditorState extends State<Editor> {
       setState(() => error = 'Choose a future reminder or mark done');
       return;
     }
-    if ([area, rate, labour].any((c) => value(c) < 0 || !value(c).isFinite)) {
+    if ([area, rate, labour].any((c) => c.text.isNotEmpty && !validDecimal(c.text))) {
       setState(() => error = "Check area and rates");
       return;
     }
@@ -261,16 +305,22 @@ class _EditorState extends State<Editor> {
       padding: const EdgeInsets.only(top: 10),
       child: TextField(
         controller: c,
+        inputFormatters: c==phone ? phoneInputs : number ? decimalInputs : null,
         keyboardType: c == phone
             ? TextInputType.phone
             : number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         onChanged: (_) => setState(() {
-          if (c == phone) consent = false;
+          if (c == phone) {
+            consent = false;
+            if(error==phoneHint) error='';
+          }
         }),
         decoration: InputDecoration(
           labelText: title,
+          counterText:c==phone ? '${phone.text.length}/10' : null,
+          errorText:c==phone && (phone.text.isNotEmpty || error==phoneHint) && !tenDigits(phone.text) ? phoneHint : null,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
@@ -1013,7 +1063,7 @@ class _EditorState extends State<Editor> {
     );
   }
 
-  late final phone = TextEditingController(text: t?.phone),
+  late final phone = TextEditingController(text:localNumber(t?.phone??'')),
       project = TextEditingController(text: t?.project),
       area = TextEditingController(
         text: t == null || t!.area == 0 ? '' : t!.area.toString(),
@@ -1079,4 +1129,5 @@ class LeadWindows extends StatelessWidget {
     ],
   );
 }
+
 

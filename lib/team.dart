@@ -198,6 +198,10 @@ class _AccountsState extends State<Accounts> {
   }
 
   void nextCompany() {
+    if(!tenDigits(fields['phone']?.text??'')){
+      setState(()=>error=phoneHint);
+      return;
+    }
     final missing = [
       'company',
       'address',
@@ -320,7 +324,7 @@ class _AccountsState extends State<Accounts> {
         'department',
       ]) {
         if (data?[k] != null) {
-          (fields[k] ??= TextEditingController()).text = data![k].toString();
+          (fields[k] ??= TextEditingController()).text = k=='phone'?localNumber(data![k].toString()):data![k].toString();
         }
       }
     });
@@ -341,7 +345,8 @@ class _AccountsState extends State<Accounts> {
         ),
       ),
       autocorrect: false,
-      keyboardType: ['login', 'email'].contains(k)
+      inputFormatters:k=='phone'?phoneInputs:k=='commission'||k.startsWith('amount')?decimalInputs:null,
+      keyboardType:k=='commission'||k.startsWith('amount')?const TextInputType.numberWithOptions(decimal:true): ['login', 'email'].contains(k)
           ? TextInputType.emailAddress
           : k == 'phone'
           ? TextInputType.phone
@@ -349,6 +354,7 @@ class _AccountsState extends State<Accounts> {
       textInputAction: k == 'login'
           ? TextInputAction.next
           : TextInputAction.done,
+      maxLength:k=='phone'?10:null,
       obscureText: k == 'password' && !showPassword,
       decoration: InputDecoration(
         labelText: label,
@@ -396,6 +402,13 @@ class _AccountsState extends State<Accounts> {
   }
 
   Future<void> submit() async {
+    if(mode=='company'||mode=='register'){
+      if(!tenDigits(fields['phone']?.text??'')) throw Exception(phoneHint);
+      if(!validEmail(fields['email']?.text??'')) throw Exception('Enter a valid business email.');
+      if((fields['company']?.text.trim()??'').isEmpty || (fields['address']?.text.trim()??'').isEmpty) throw Exception('Enter company name and address.');
+      final pct=fields['commission']?.text.trim()??'';
+      if(pct.isNotEmpty && (!validDecimal(pct,digits:3)||double.parse(pct)>100)) throw Exception('Commission must be between 0 and 100%.');
+    }
     final d = {
       for (final entry in fields.entries)
         if (!['url', 'key', 'batch'].contains(entry.key))
@@ -1062,5 +1075,6 @@ class AdminTools extends StatelessWidget {
     );
   }
 }
+
 
 

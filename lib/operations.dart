@@ -242,7 +242,7 @@ extension _Ops on _AccountsState {
                       onPressed: () => run(() async {
                         final box = fields["amount${r['id']}"]!;
                         final amount = double.tryParse(box.text);
-                        if (amount == null || !amount.isFinite || amount <= 0) {
+                        if (amount == null || !validDecimal(box.text) || amount <= 0) {
                           throw Exception('Enter a positive payment');
                         }
                         if (await showDialog<bool>(
@@ -324,4 +324,5 @@ class LeadCategoryReport extends StatelessWidget {
     ],
   );
 }
+
 

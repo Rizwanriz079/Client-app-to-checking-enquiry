@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show TextEditingValue;
+import 'package:material_ui/material_ui.dart' show TextEditingController;
 import 'package:ridge/alerts.dart';
 import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,36 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test('Phone entries accept only ten digits on save', () {
+    String edit(String old, String typed) => phoneInputs.single.formatEditUpdate(
+        TextEditingValue(text: old), TextEditingValue(text: typed)).text;
+    const phone = '9876543210';
+    expect(tenDigits(phone), isTrue);
+    for (final v in ['', '987654321', '98765432100', '987654321a']) {
+      expect(tenDigits(v), isFalse);
+    }
+    expect(edit('', phone), phone);
+    expect(edit(phone, '${phone}1'), phone);
+    expect(edit('98', '98x'), '98');
+    expect(edit('', '+91 98765-43210'), phone);
+    expect(edit('', '12345678901'), '');
+    expect(edit(phone, '987654321'), '987654321');
+    final c = TextEditingController();
+    fillSpoken('phone 98765 43210', {'phone': c});
+    expect(c.text, phone);
+    fillSpoken('phone 98765432100', {'phone': c});
+    expect(c.text, isEmpty);
+    c.dispose();
+  });
+  test('Numeric fields reject malformed amounts and email codes', () {
+    expect(validDecimal('100.25'), isTrue);
+    for (final v in ['1.2.3','-20','1.009','NaN','1e8','']) {
+      expect(validDecimal(v), isFalse);
+    }
+    expect(validMailCode('012345'), isTrue);
+    expect(validMailCode('12345x'), isFalse);
+    expect(validMailCode('12345'), isFalse);
+  });
   test('Sound choices persist and have separate channels',(){
     expect(Rules().tone, AlertTone.chime);
     expect(Rules({'tone':'invalid'}).tone, AlertTone.chime);
@@ -114,6 +146,7 @@ void main() {
     expect(team.canAddStaff, isFalse);
   });
 }
+
 
 
 

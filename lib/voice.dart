@@ -242,6 +242,12 @@ Map<String, String> spokenFields(String text) {
 
 void fillSpoken(String text, Map<String, TextEditingController> fields) {
   for (final e in spokenFields(text).entries) {
-    fields[e.key]?.text = e.value;
+    if(e.key=='phone'){
+      final local=localNumber(e.value);
+      fields['phone']?.text=RegExp(r'^[0-9]{1,10}$').hasMatch(local)?local:'';
+    }else{
+      fields[e.key]?.text = e.value;
+    }
   }
 }
+

@@ -153,6 +153,7 @@ class _Templates extends State<TemplateEditor> {
                               key: ValueKey('$scope-${item.$1}'),
                               initialValue: d[item.$1]?.toString() ?? '',
                               maxLines: numeric ? 1 : null,
+                              inputFormatters:numeric?decimalInputs:null,
                               keyboardType: numeric
                                   ? const TextInputType.numberWithOptions(
                                       decimal: true,
@@ -216,3 +217,4 @@ class _Templates extends State<TemplateEditor> {
     );
   }
 }
+
