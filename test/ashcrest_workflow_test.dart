@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart' show TextEditingValue;
-import 'package:material_ui/material_ui.dart' show TextEditingController;
+import 'package:material_ui/material_ui.dart' show TextEditingController, MaterialApp, Scaffold, SingleChildScrollView;
 import 'package:ridge/alerts.dart';
 import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +8,27 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test("Sales amounts are independent of report and finance permissions",(){
+    final team=Team("");
+    for(final role in ["Manager","Employee","Admin","Sales"]){
+      team.state={"role":role,"rights":["view","finance","team","employee_report"]};
+      expect(team.salesValues,isFalse);
+      team.state["rights"]=["view","sales_values"];
+      expect(team.salesValues,isTrue);
+      expect(team.employeeReport,isFalse);
+      expect(encodeStaff(team.state)["rights"],contains("sales_values"));
+    }
+  });
+  testWidgets("Personal dashboard hides locked totals even with cached amounts",(tester)async{
+    final row=<String,dynamic>{"assigned":5,"wins":2,"pending":2,"lost":1,"entered":4,"quoted":1,"attended":3,"amount":14500,"missing":0};
+    for(final unlocked in [false,true]){
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:SingleChildScrollView(child:PersonalSales(row,showMoney:unlocked)))));
+      expect(find.text("2 sales won"),findsOneWidget);
+      expect(find.textContaining("40.0%"),findsOneWidget);
+      expect(find.textContaining("Agreed sales"),unlocked?findsOneWidget:findsNothing);
+      expect(find.textContaining("₹"),unlocked?findsOneWidget:findsNothing);
+    }
+  });
   test("Only owner or explicitly authorised Admin sees staff sales",(){
     final team=Team("");
     for(final role in ["Super Admin","Manager","Employee","Admin","Sales"]){

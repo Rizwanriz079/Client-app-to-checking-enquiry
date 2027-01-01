@@ -27,6 +27,7 @@ const grants = {
   'import': 'Import',
   'export': 'Export',
   'team': 'View all company leads',
+  'sales_values': 'Show sales amounts on dashboards',
   'employee_report': 'Employee sales report (Admin only)',
   'assign': 'Assign leads and jobs',
   'add_staff': 'Add employees in own department (managers only)',

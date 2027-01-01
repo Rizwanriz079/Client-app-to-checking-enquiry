@@ -14,6 +14,7 @@ class Team {
 
   bool can(String right) => state['rights'].contains(right);
   bool get admin => state['role'] == 'Super Admin';
+  bool get salesValues => admin || (can('view') && can('sales_values'));
   bool get employeeReport => admin || (state['role']=='Admin' && can('view') && can('employee_report'));
   bool get canAddStaff => admin || (
     can('view') && can('add_staff') &&
@@ -670,30 +671,10 @@ class _AccountsState extends State<Accounts> {
                         (v) => setState(() => reportPeriod = v),
                         reportPeriod,
                       ),
-                    if (!t.admin)
-                      box(context, [
-                        section(context, Icons.insights, 'My sales'),
-                        Builder(
-                          builder: (_) {
-                            final own = t.activeRows.where(
-                              (a) => a['_owner'] == t.state['uid'],
-                            );
-                            final won = own
-                                .where(
-                                  (r) => [
-                                    'confirmed',
-                                    'roofing',
-                                    'quality',
-                                    'done',
-                                  ].contains(r['stage']),
-                                )
-                                .length;
-                            return Text(
-                              '${own.length} assigned   ·   $won confirmed or later',
-                            );
-                          },
-                        ),
-                      ]),
+                    if (t is CloudTeam && !t.admin && t.can('view'))
+                      EmployeeReport(t, reportPeriod, personal:true,
+                        change:t.employeeReport ? null : (v)=>setState(()=>reportPeriod=v),
+                        key:ValueKey(('own',t.state))),
                     if (t is CloudTeam) operations(t),
                     OutlinedButton(
                       onPressed: () => run(() async {

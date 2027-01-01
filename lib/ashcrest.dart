@@ -595,18 +595,21 @@ class EmployeeReport extends StatefulWidget {
   final DateTimeRange? period;
   final ValueChanged<DateTimeRange?>? change;
   final ValueChanged<Data>? inspect;
-  const EmployeeReport(this.team,this.period,{super.key,this.change,this.inspect});
+  final bool personal;
+  const EmployeeReport(this.team,this.period,{super.key,this.personal=false,this.change,this.inspect});
   @override
   State<EmployeeReport> createState()=>_EmployeeReportState();
 }
 
 class _EmployeeReportState extends State<EmployeeReport> {
   String search='';
+  bool get allowed => widget.personal ? widget.team.can('view') : widget.team.employeeReport;
   late Future<List<Data>> request=fetch();
   Future<List<Data>> fetch() async {
-    if(!widget.team.employeeReport) return [];
+    if(!allowed) return [];
     final range=widget.period;
-    return List<Data>.from(await widget.team.db.rpc('ridge_employee_report',params:{
+    return List<Data>.from(await widget.team.db.rpc('ridge_sales_dashboard',params:{
+      'personal':widget.personal,
       'date_from':range?.start.toIso8601String().substring(0,10),
       'date_to':range?.end.toIso8601String().substring(0,10),
     }));
@@ -618,7 +621,7 @@ class _EmployeeReportState extends State<EmployeeReport> {
   }
   @override
   Widget build(BuildContext context){
-    if(!widget.team.employeeReport)return const SizedBox.shrink();
+    if(!allowed)return const SizedBox.shrink();
     final range=widget.period;
     final primary=Theme.of(context).colorScheme.primary;
     Widget metric(String label,String value)=>Padding(
@@ -627,7 +630,7 @@ class _EmployeeReportState extends State<EmployeeReport> {
         Flexible(child:Text(value,style:type(15,weight:FontWeight.bold)))]));
     return Padding(padding:const EdgeInsets.only(bottom:14),child:box(context,[
       Row(children:[
-        Expanded(child:Text('Employee performance', style:type(18,weight:FontWeight.bold))),
+        Expanded(child:Text(widget.personal?'My performance':'Employee performance', style:type(18,weight:FontWeight.bold))),
         IconButton(tooltip:'Refresh employee report',onPressed:()=>setState(()=>request=fetch()),icon:const Icon(Icons.refresh)),
       ]),
       if(widget.change!=null) Wrap(children:[
@@ -643,12 +646,17 @@ class _EmployeeReportState extends State<EmployeeReport> {
         if(snapshot.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
         if(snapshot.hasError)return const Text('Report unavailable. Check your access and refresh.');
         final rows=snapshot.data!;
-        final total=rows.fold<double>(0,(v,r)=>v+(r['amount'] as num));
+        final money=widget.team.salesValues && rows.isNotEmpty && rows.every((r)=>r['amount'] is num);
+        if(widget.personal){
+          if(rows.length!=1 || rows.first['id']!=widget.team.state['uid'])return const Text('Refresh your dashboard.');
+          return PersonalSales(rows.first,showMoney:money);
+        }
+        final total=money?rows.fold<double>(0,(v,r)=>v+(r['amount'] as num)):0.0;
         int count(String k)=>rows.fold<int>(0,(v,r)=>v+(r[k] as int));
         return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text(rupees(total),style:type(25,color:primary,weight:FontWeight.bold)),
-          Text('Agreed sales value · ${count("wins")} won from ${count("assigned")} enquiries'),
-          if(count('missing')>0)Text('${count("missing")} won without an agreed value'),
+          if(money)Text("Agreed sales · ${rupees(total)}",style:type(25,color:primary,weight:FontWeight.bold)),
+          Text(' ${count("wins")} won from ${count("assigned")} enquiries'),
+          if(money && count('missing')>0)Text('${count("missing")} won without an agreed value'),
           const SizedBox(height:12),
           TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Employee or department',isDense:true),
             onChanged:(s)=>setState(()=>search=s.trim().toLowerCase())),
@@ -659,7 +667,7 @@ class _EmployeeReportState extends State<EmployeeReport> {
                 final rate=assigned==0?0.0:wins/assigned;
                 return ExpansionTile(
                   key:ValueKey(r['id']),tilePadding:EdgeInsets.zero,
-                  title:Text("${r['name']} · ${rupees((r['amount'] as num).toDouble())}",style:type(16,weight:FontWeight.bold)),
+                  title:Text(!money?r["name"]:"${r['name']} · ${rupees((r['amount'] as num).toDouble())}",style:type(16,weight:FontWeight.bold)),
                   subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Text('$wins / $assigned won · ${r["attended"]} attended',style:type(13,color:muted)),
                     const SizedBox(height:6),
@@ -669,13 +677,14 @@ class _EmployeeReportState extends State<EmployeeReport> {
                     if((r['department']??'')!='')metric('Department',r['department']),
                     metric('Enquiries entered','${r["entered"]}'),
                     metric('Assigned enquiries','$assigned'),
+                    metric('Pending enquiries','${r["pending"]}'),
                     metric('Customers attended','${r["attended"]}'),
                     metric('At quotation stage','${r["quoted"]}'),
                     metric('Rejected','${r["lost"]}'),
                     metric('Sales won','$wins'),
                     metric('Conversion',assigned==0?'—':'${(rate*100).toStringAsFixed(1)}%'),
-                    metric('Agreed sales',rupees((r['amount'] as num).toDouble())),
-                    if(r['missing']>0)metric('Missing value','${r["missing"]}'),
+                    if(money)metric('Agreed sales',rupees((r['amount'] as num).toDouble())),
+                    if(money && r['missing']>0)metric('Missing value','${r["missing"]}'),
                     if(widget.inspect!=null)TextButton(onPressed:()=>widget.inspect!(r),child:const Text('View assigned enquiries')),
                   ]);
               }),
@@ -684,5 +693,55 @@ class _EmployeeReportState extends State<EmployeeReport> {
         ]);
       }),
     ]));
+  }
+}
+
+class PersonalSales extends StatelessWidget {
+  final Data row;
+  final bool showMoney;
+  const PersonalSales(this.row,{required this.showMoney,super.key});
+
+  @override
+  Widget build(BuildContext context){
+    final int assigned=row['assigned'], wins=row['wins'];
+    final ratio=assigned==0?0.0:wins/assigned;
+    final primary=Theme.of(context).colorScheme.primary;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Container(
+        decoration:panel(color:primary,radius:16),
+        padding:const EdgeInsets.all(16),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('$wins sales won',style:type(23,color:Colors.white,weight:FontWeight.bold)),
+          Text(assigned==0?'No assigned enquiries':'$assigned assigned · ${(ratio*100).toStringAsFixed(1)}% conversion',style:type(14,color:Colors.white)),
+          const SizedBox(height:10),
+          LinearProgressIndicator(value:ratio,color:Colors.white,backgroundColor:Colors.white30,minHeight:6),
+          if(showMoney && row['amount'] is num)...[
+            const SizedBox(height:12),
+            Text('Agreed sales · ${rupees((row["amount"] as num).toDouble())}',style:type(16,color:Colors.white)),
+            if(row['missing']>0)Text('${row["missing"]} sales without an amount',style:type(13,color:Colors.white)),
+          ],
+        ])),
+      const SizedBox(height:12),
+      LayoutBuilder(builder:(_,b){
+        final width=b.maxWidth;
+        final columns=width>=600?3:width>=250?2:1;
+        return Wrap(spacing:10,runSpacing:10,children:[
+          for(final item in const [
+            ('entered','Added by me'),('pending','Pending enquiries'),
+            ('attended','Customers attended'),('quoted','At quotation stage'),
+            ('lost','Rejected'),('assigned','Assigned to me'),
+          ])
+            Container(width:(width-10*(columns-1))/columns,
+              decoration:panel(color:Theme.of(context).colorScheme.surfaceContainerLow,radius:12),
+              padding:const EdgeInsets.all(12),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text('${row[item.$1]}',style:type(21,weight:FontWeight.bold)),
+                Text(item.$2,style:type(13,color:muted)),
+              ]))
+        ]);
+      }),
+      const SizedBox(height:10),
+      Text('By enquiry date. Added and attended count your activity. Pending and won count your current assignments.',style:type(12,color:muted)),
+    ]);
   }
 }

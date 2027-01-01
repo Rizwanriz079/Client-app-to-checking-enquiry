@@ -69,6 +69,8 @@ extension _Ops on _AccountsState {
     ],
   );
   Widget operations(CloudTeam t) {
+    final personal = !t.employeeReport;
+    final mine = personal ? t.activeRows.where((r)=>r['_owner']==t.state['uid']).map((r)=>r['id']).toSet() : null;
     final leads = reportLeads(t, reportPeriod);
     final ids = leads.map((t) => t.id).toSet();
     final rows = t.activeRows.where((r) => ids.contains(r['id'])).toList();
@@ -86,9 +88,9 @@ extension _Ops on _AccountsState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!t.admin) ...[
-          LeadCategoryReport(leads),
+          LeadCategoryReport(leads.where((lead)=>mine==null || mine.contains(lead.id)).toList()),
         ],
-        if (t.billing)
+        if (t.salesValues && t.billing)
           Builder(
             builder: (_) {
               final balances = <Data, double>{};
@@ -115,7 +117,7 @@ extension _Ops on _AccountsState {
               );
             },
           ),
-        if (t.state['profile']['commission'] != null && t.can('finance'))
+        if (t.salesValues && t.state['profile']['commission'] != null && t.can('finance'))
           ExpansionTile(
             title: const Text('Freelancer commission'),
             subtitle: const Text('Estimated on agreed value · confirmed jobs'),
@@ -194,7 +196,7 @@ extension _Ops on _AccountsState {
                           );
                         }),
                       ),
-                  if (t.billing) ...[
+                  if (t.salesValues && t.billing) ...[
                     Builder(
                       builder: (_) {
                         final paid = (t.state['payments'] as List)
