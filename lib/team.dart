@@ -14,6 +14,7 @@ class Team {
 
   bool can(String right) => state['rights'].contains(right);
   bool get admin => state['role'] == 'Super Admin';
+  bool get employeeReport => admin || (state['role']=='Admin' && can('view') && can('employee_report'));
   bool get canAddStaff => admin || (
     can('view') && can('add_staff') &&
     (state['department'] ?? '').toString().trim().isNotEmpty &&
@@ -655,6 +656,8 @@ class _AccountsState extends State<Accounts> {
                   ] else if (mode == 'catalogue' && t is CloudTeam) ...[
                     catalogue(t),
                   ] else if (t != null && mode == 'dashboard') ...[
+                    if (t is CloudTeam && t.employeeReport && !t.admin)
+                      EmployeeReport(t, reportPeriod, change:(v)=>setState(()=>reportPeriod=v), key:ObjectKey(t.state)),
                     if (t.admin)
                       CompanyReport(
                         t,
@@ -926,7 +929,7 @@ class _AccountsState extends State<Accounts> {
                         value: active,
                         onChanged: (v) => setState(() => active = v),
                       ),
-                      PermissionList(rights, redrawTeam),
+                      PermissionList(rights, redrawTeam, isAdmin:role=="Admin"),
                     ],
                     FilledButton(
                       onPressed: busy

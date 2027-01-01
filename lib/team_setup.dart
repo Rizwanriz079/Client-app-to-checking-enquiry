@@ -27,6 +27,7 @@ const grants = {
   'import': 'Import',
   'export': 'Export',
   'team': 'View all company leads',
+  'employee_report': 'Employee sales report (Admin only)',
   'assign': 'Assign leads and jobs',
   'add_staff': 'Add employees in own department (managers only)',
   'voice': 'Voice input',
@@ -60,7 +61,10 @@ Data encodeStaff(Data row) {
   final granted = readRights(row).where(grants.containsKey).toSet();
   if (!granted.contains('view')) granted.clear();
   if (!granted.contains('create')) granted.remove('import');
-  final base = granted.contains('catalogue')
+  if (title != 'Admin') granted.remove('employee_report');
+  final base = title == 'Admin' && granted.contains('employee_report')
+      ? 'Admin'
+      : granted.contains('catalogue')
       ? 'Manager'
       : ['Manager', 'Admin', 'Sales'].contains(title)
       ? title
@@ -88,7 +92,8 @@ Departments loadGroups(Team team) => {
 class PermissionList extends StatelessWidget {
   final Set<String> rights;
   final VoidCallback changed;
-  const PermissionList(this.rights, this.changed, {super.key});
+  final bool isAdmin;
+  const PermissionList(this.rights, this.changed, {super.key, this.isAdmin=false});
   @override
   Widget build(BuildContext context) => Material(
     color: Colors.white,
@@ -96,7 +101,7 @@ class PermissionList extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     child: Column(
       children: [
-        for (final r in grants.keys) ...[
+        for (final r in grants.keys) if (r!='employee_report'||isAdmin) ...[
           if (const ['view','import','team','voice'].contains(r))
             ListTile(title: Text(const {'view':'Lead records','import':'Data transfer','team':'Team management','voice':'Tools & services'}[r]!,style:type(16,color:Theme.of(context).colorScheme.primary))),
           CheckboxListTile(
@@ -565,5 +570,6 @@ class _TeamSetupState extends State<TeamSetup> {
     );
   }
 }
+
 
 

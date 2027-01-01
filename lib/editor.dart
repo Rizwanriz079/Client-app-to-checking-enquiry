@@ -76,6 +76,7 @@ class _EditorState extends State<Editor> {
   Heat? get heat => expected == null
       ? (durationText.text.trim().isEmpty ? t?.heat : null)
       : Heat.forStart(received, expected!);
+  bool contacted = false;
   late Activity stage = t?.stage ?? Activity.enquiry;
   late DateTime? custom = t?.due;
   int? hours;
@@ -235,6 +236,7 @@ class _EditorState extends State<Editor> {
       t?.history ?? [],
       extras: {
         ...?t?.extras,
+        if (contacted) 'contactMark': now.toUtc().toIso8601String(),
         'expectedStart': expected?.toIso8601String(),
         'source': source,
         'category': group,
@@ -628,6 +630,14 @@ class _EditorState extends State<Editor> {
                         error = '';
                       }),
                     ),
+                    if (widget.team != null)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('I spoke with this customer'),
+                        subtitle: const Text('Tick after a conversation or meeting.'),
+                        value: contacted,
+                        onChanged: (v)=>setState(()=>contacted=v==true),
+                      ),
                     if (stage.hours > 0) ...[
                       const SizedBox(height: 10),
                       Row(

@@ -23,12 +23,12 @@ jobs:
       - run: |
           flutter build apk --dart-define=ASHCREST_VERSION=$(awk '/^version:/ {split($2,v,"[+]");print v[1]}' pubspec.yaml) --release --target-platform android-arm64
       - run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Ashcrest-1.17.1-arm64.apk
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify Ashcrest-1.17.1-arm64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk Ashcrest-1.18.0-arm64.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify Ashcrest-1.18.0-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Ashcrest-1.17.1-arm64
-          path: Ashcrest-1.17.1-arm64.apk
+          name: Ashcrest-1.18.0-arm64
+          path: Ashcrest-1.18.0-arm64.apk
 
 
 

@@ -105,14 +105,7 @@ class _CompanyReportState extends State<CompanyReport> {
     final all = reportLeads(team, range);
     final won = all.where(wonWork).length,
         rate = all.isEmpty ? 0.0 : won / all.length;
-    final owners = {
-      for (final row in team.activeRows) row['id']: row['_owner'],
-    };
-    final byOwner = <dynamic,List<Task>>{};
-    for(final t in all) {
-      (byOwner[owners[t.id]] ??= <Task>[]).add(t);
-    }
-    final staff = List<Data>.from(team.state['users'] ?? []);
+    final ownerMap = {for(final r in team.activeRows) r['id']:r['_owner']};
     final cloud = team is CloudTeam ? team : null;
     Future<void> show(String title, LeadFilter matches) async {
       final selected = await Navigator.push<Task>(
@@ -343,31 +336,9 @@ class _CompanyReportState extends State<CompanyReport> {
           ],
         ),
         const SizedBox(height: 14),
-        box(context, [
-          Text('Team performance', style: type(17, weight: FontWeight.bold)),
-          const Text('Jobs won / assigned enquiries'),
-          for (final u in staff)
-            Builder(
-              builder: (_) {
-                bool own(Task t) => owners[t.id] == u['id'];
-                final list = byOwner[u['id']] ?? <Task>[];
-                final wins = list.where(wonWork).length;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(u['name']),
-                  trailing: Text('$wins / ${list.length}'),
-                  subtitle: LinearProgressIndicator(
-                    value: list.isEmpty ? 0 : wins / list.length,
-                    color: teal,
-                    backgroundColor: line,
-                  ),
-                  onTap: () => show(u['name'], own),
-                );
-              },
-            ),
-          if (staff.isEmpty) const Text('No team members to show'),
-        ]),
-        const SizedBox(height: 12),
+        if (cloud != null && cloud.employeeReport)
+          EmployeeReport(cloud, range, key:ObjectKey(cloud.state),
+            inspect:(u) => show(u['name'], (task)=>ownerMap[task.id]==u['id'])),
         box(context, [
           Text('Sales pipeline', style: type(17, weight: FontWeight.bold)),
           const Text('Current stage of each enquiry'),
@@ -616,4 +587,102 @@ class PriorityRing extends CustomPainter {
   }
   @override
   bool shouldRepaint(PriorityRing old)=>old.counts!=counts;
+}
+
+
+class EmployeeReport extends StatefulWidget {
+  final CloudTeam team;
+  final DateTimeRange? period;
+  final ValueChanged<DateTimeRange?>? change;
+  final ValueChanged<Data>? inspect;
+  const EmployeeReport(this.team,this.period,{super.key,this.change,this.inspect});
+  @override
+  State<EmployeeReport> createState()=>_EmployeeReportState();
+}
+
+class _EmployeeReportState extends State<EmployeeReport> {
+  String search='';
+  late Future<List<Data>> request=fetch();
+  Future<List<Data>> fetch() async {
+    if(!widget.team.employeeReport) return [];
+    final range=widget.period;
+    return List<Data>.from(await widget.team.db.rpc('ridge_employee_report',params:{
+      'date_from':range?.start.toIso8601String().substring(0,10),
+      'date_to':range?.end.toIso8601String().substring(0,10),
+    }));
+  }
+  @override
+  void didUpdateWidget(EmployeeReport old){
+    super.didUpdateWidget(old);
+    if(old.period!=widget.period) request=fetch();
+  }
+  @override
+  Widget build(BuildContext context){
+    if(!widget.team.employeeReport)return const SizedBox.shrink();
+    final range=widget.period;
+    final primary=Theme.of(context).colorScheme.primary;
+    Widget metric(String label,String value)=>Padding(
+      padding:const EdgeInsets.symmetric(vertical:5),
+      child:Row(children:[Expanded(child:Text(label,style:type(14,color:muted))),
+        Flexible(child:Text(value,style:type(15,weight:FontWeight.bold)))]));
+    return Padding(padding:const EdgeInsets.only(bottom:14),child:box(context,[
+      Row(children:[
+        Expanded(child:Text('Employee performance', style:type(18,weight:FontWeight.bold))),
+        IconButton(tooltip:'Refresh employee report',onPressed:()=>setState(()=>request=fetch()),icon:const Icon(Icons.refresh)),
+      ]),
+      if(widget.change!=null) Wrap(children:[
+        TextButton.icon(icon:const Icon(Icons.date_range),
+          label:Text(range==null?'All enquiry dates':'${fullDay(range.start)} – ${fullDay(range.end)}'),
+          onPressed:()async{
+            final d=await showDateRangePicker(context:context,firstDate:DateTime(2000),lastDate:DateTime.now(),initialDateRange:range);
+            if(mounted && d!=null)widget.change!(d);
+          }),
+        if(range!=null)TextButton(onPressed:()=>widget.change!(null),child:const Text('Clear')),
+      ]),
+      FutureBuilder<List<Data>>(future:request,builder:(context,snapshot){
+        if(snapshot.connectionState!=ConnectionState.done)return const LinearProgressIndicator();
+        if(snapshot.hasError)return const Text('Report unavailable. Check your access and refresh.');
+        final rows=snapshot.data!;
+        final total=rows.fold<double>(0,(v,r)=>v+(r['amount'] as num));
+        int count(String k)=>rows.fold<int>(0,(v,r)=>v+(r[k] as int));
+        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(rupees(total),style:type(25,color:primary,weight:FontWeight.bold)),
+          Text('Agreed sales value · ${count("wins")} won from ${count("assigned")} enquiries'),
+          if(count('missing')>0)Text('${count("missing")} won without an agreed value'),
+          const SizedBox(height:12),
+          TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Employee or department',isDense:true),
+            onChanged:(s)=>setState(()=>search=s.trim().toLowerCase())),
+          for(final r in rows)
+            if("${r['name']} ${r['department']??''}".toLowerCase().contains(search))
+              Builder(builder:(_){
+                final int assigned=r['assigned'],wins=r['wins'];
+                final rate=assigned==0?0.0:wins/assigned;
+                return ExpansionTile(
+                  key:ValueKey(r['id']),tilePadding:EdgeInsets.zero,
+                  title:Text("${r['name']} · ${rupees((r['amount'] as num).toDouble())}",style:type(16,weight:FontWeight.bold)),
+                  subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    Text('$wins / $assigned won · ${r["attended"]} attended',style:type(13,color:muted)),
+                    const SizedBox(height:6),
+                    LinearProgressIndicator(value:rate,minHeight:5,color:primary,backgroundColor:line),
+                  ]),
+                  children:[
+                    if((r['department']??'')!='')metric('Department',r['department']),
+                    metric('Enquiries entered','${r["entered"]}'),
+                    metric('Assigned enquiries','$assigned'),
+                    metric('Customers attended','${r["attended"]}'),
+                    metric('At quotation stage','${r["quoted"]}'),
+                    metric('Rejected','${r["lost"]}'),
+                    metric('Sales won','$wins'),
+                    metric('Conversion',assigned==0?'—':'${(rate*100).toStringAsFixed(1)}%'),
+                    metric('Agreed sales',rupees((r['amount'] as num).toDouble())),
+                    if(r['missing']>0)metric('Missing value','${r["missing"]}'),
+                    if(widget.inspect!=null)TextButton(onPressed:()=>widget.inspect!(r),child:const Text('View assigned enquiries')),
+                  ]);
+              }),
+          const SizedBox(height:8),
+          Text('Filtered by enquiry date. Sales count confirmed and later work under its current owner. Entry and contact tracking starts with this update. Each employee counts a phone number once.',style:type(12,color:muted)),
+        ]);
+      }),
+    ]));
+  }
 }

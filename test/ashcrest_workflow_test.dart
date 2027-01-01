@@ -8,6 +8,16 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test("Only owner or explicitly authorised Admin sees staff sales",(){
+    final team=Team("");
+    for(final role in ["Super Admin","Manager","Employee","Admin","Sales"]){
+      team.state={"role":role,"rights":["view","team"]};
+      expect(team.employeeReport,role=="Super Admin");
+      team.state["rights"]=["view","employee_report"];
+      expect(team.employeeReport,role=="Super Admin"||role=="Admin");
+      if(role!="Super Admin") expect(encodeStaff(team.state)["rights"].contains("employee_report"),role=="Admin");
+    }
+  });
   test('Phone entries accept only ten digits on save', () {
     String edit(String old, String typed) => phoneInputs.single.formatEditUpdate(
         TextEditingValue(text: old), TextEditingValue(text: typed)).text;

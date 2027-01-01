@@ -87,30 +87,6 @@ extension _Ops on _AccountsState {
       children: [
         if (!t.admin) ...[
           LeadCategoryReport(leads),
-          ExpansionTile(
-            title: const Text('Sales performance'),
-            subtitle: const Text('Confirmed or later / assigned leads'),
-            children: [
-              for (final u in staff)
-                Builder(
-                  builder: (_) {
-                    final all = rows
-                        .where((v) => v['_owner'] == u['id'])
-                        .length;
-                    final won = orders
-                        .where((v) => v['_owner'] == u['id'])
-                        .length;
-                    return ListTile(
-                      title: Text(u['name']),
-                      subtitle: LinearProgressIndicator(
-                        value: all == 0 ? 0 : won / all,
-                      ),
-                      trailing: Text('$won / $all'),
-                    );
-                  },
-                ),
-            ],
-          ),
         ],
         if (t.billing)
           Builder(
