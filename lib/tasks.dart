@@ -34,7 +34,7 @@ enum Activity {
   quality('Quality check', 'Inspect roof', 24),
   done('Project completed', 'Completed', 0),
   closed('Enquiry closed', 'Closed', 0),
-  rejected('Rejected', 'Closed', 0);
+  rejected('Not interested', 'Closed', 0);
 
   const Activity(this.label, this.action, this.hours);
   final String label, action;
@@ -95,6 +95,14 @@ class Task {
     this.labour = 300,
   });
   bool get open => stage.hours > 0;
+  bool repeatedCall(DateTime now, String note) {
+    if (followed == null) return false;
+    final gap = now.difference(followed!);
+    if (gap.isNegative || gap >= const Duration(minutes: 1)) return false;
+    return note.trim().isEmpty ||
+        (history.isNotEmpty && history.first.endsWith(' · ${note.trim()}'));
+  }
+
   Task update(
     Activity next,
     DateTime now, {
@@ -102,8 +110,16 @@ class Task {
     bool? daily,
     String note = '',
     bool contacted = false,
+    bool edit = false,
   }) {
     final when = at ?? now.add(Duration(hours: next.hours));
+    final call = contacted && !(edit && repeatedCall(now, note));
+    final detail = [
+      if (edit && call) 'Followed up',
+      if (note.trim().isNotEmpty) note.trim(),
+    ].join(' · ');
+    final log = !edit || stage != next || call ||
+        (detail.isNotEmpty && !repeatedCall(now, note));
     return Task(
       id,
       name,
@@ -112,13 +128,13 @@ class Task {
       when,
       daily ?? repeat,
       [
-        '${now.toLocal().toString().substring(0, 16)}  ·  ${next.label}${note.isEmpty ? "" : " · $note"}',
+        if (log) '${now.toLocal().toString().substring(0, 16)}  ·  ${next.label}${detail.isEmpty ? "" : " · $detail"}',
         ...history,
       ],
       extras: extras,
       heat: heat,
       received: enquiryDate ?? now,
-      followed: contacted ? now : followed,
+      followed: call ? now : followed,
       phone: phone,
       project: project,
       area: area,

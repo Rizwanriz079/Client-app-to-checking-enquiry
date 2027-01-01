@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter/services.dart' show TextEditingValue;
 import 'package:material_ui/material_ui.dart' show TextEditingController, MaterialApp, Scaffold, SingleChildScrollView;
 import 'package:ridge/alerts.dart';
@@ -8,6 +9,46 @@ import 'package:ridge/lead_rules.dart';
 import 'package:ridge/main.dart';
 
 void main() {
+  test('One call, then a stage change, keeps the same enquiry', () {
+    final now = DateTime(2027, 1, 2, 0, 5);
+    final lead = Task(1, 'Customer', 'Town', Activity.enquiry, now, true, []);
+    final logged = lead.update(Activity.enquiry, now, edit: true,
+        contacted: true, note: 'Meeting tomorrow');
+    final later = now.add(const Duration(seconds: 30));
+    for (final note in ['', 'Meeting tomorrow']) {
+      final retry = logged.update(Activity.enquiry, later, edit: true,
+          contacted: true, note: note);
+      expect(retry.history, logged.history);
+      expect(retry.followed, now);
+    }
+    final next = logged.update(Activity.interested, later, edit: true);
+    expect(next.id, lead.id);
+    expect(next.followed, now);
+    expect(next.history.length, 2);
+    expect(next.history.first, endsWith('Interested'));
+    expect(next.history.last, contains('Meeting tomorrow'));
+    expect(next.update(Activity.interested, later, edit: true).history, next.history);
+    expect(next.update(Activity.confirmed, later, edit: true).job, isTrue);
+    expect(next.update(Activity.rejected, later, edit: true).open, isFalse);
+    expect(logged.update(Activity.enquiry, later, edit: true,
+        contacted: true, note: 'Different note').history.length, 2);
+  });
+
+  testWidgets('Changing the stage without logging a second call', (tester) async {
+    final now = DateTime.now();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Editor(id: 1,
+      task: Task(1, 'Customer', 'Town', Activity.enquiry,
+        now.add(const Duration(days: 1)), true, [], phone: '9876543210', followed: now)))));
+    expect(find.textContaining('Last follow-up'), findsOneWidget);
+    final choice = find.byKey(const ValueKey('stage-interested'));
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    expect(find.text('Save · Interested'), findsOneWidget);
+    expect(find.text('Followed up · schedule next'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test("Sales amounts are independent of report and finance permissions",(){
     final team=Team("");
     for(final role in ["Manager","Employee","Admin","Sales"]){

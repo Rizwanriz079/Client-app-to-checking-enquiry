@@ -118,6 +118,34 @@ class _EditorState extends State<Editor> {
   bool get qcEnabled => widget.team?.quality ?? false;
   bool get quoteEnabled => widget.team?.quotes ?? true;
   bool followed = false;
+  bool submitted = false;
+
+  void selectStage(Activity? value) {
+    if (value == null || stage == value) return;
+    setState(() {
+      stage = value;
+      if (custom == t?.due && custom?.isAfter(DateTime.now()) == false) {
+        custom = null;
+      }
+      error = '';
+    });
+  }
+
+  List<Activity> get suggestions => [
+    if (t!.job) ...[
+      if (t!.stage == Activity.confirmed) Activity.roofing,
+      if (qcEnabled && t!.stage == Activity.roofing) Activity.quality,
+    ] else ...[
+      if (t!.stage == Activity.enquiry || t!.stage == Activity.missed)
+        Activity.interested,
+      if (t!.stage != Activity.visit) Activity.visit,
+      if (quoteEnabled && t!.stage != Activity.quoted && t!.stage != Activity.waiting)
+        Activity.quoted,
+      if (t!.stage == Activity.quoted) Activity.waiting,
+      Activity.confirmed,
+      Activity.rejected,
+    ],
+  ];
   int get minutes => hours != null
       ? hours! * 60
       : (widget.rules ?? Rules()).delay(stage, heat);
@@ -192,6 +220,7 @@ class _EditorState extends State<Editor> {
   }
 
   void save() {
+    if (submitted) return;
     final now = DateTime.now();
     if (!tenDigits(phone.text)) {
       setState(()=>error=phoneHint);
@@ -230,13 +259,13 @@ class _EditorState extends State<Editor> {
       widget.id,
       name.text.trim(),
       site.text.trim(),
-      stage,
+      t?.stage ?? stage,
       now,
       daily,
       t?.history ?? [],
       extras: {
         ...?t?.extras,
-        if (contacted) 'contactMark': now.toUtc().toIso8601String(),
+        if (contacted && !(t?.repeatedCall(now, note.text) ?? false)) 'contactMark': now.toUtc().toIso8601String(),
         'expectedStart': expected?.toIso8601String(),
         'source': source,
         'category': group,
@@ -276,6 +305,7 @@ class _EditorState extends State<Editor> {
       rate: value(rate),
       labour: value(labour),
     );
+    submitted = true;
     Navigator.pop(
       context,
       base.update(
@@ -285,7 +315,8 @@ class _EditorState extends State<Editor> {
             ? null
             : custom ?? now.add(Duration(minutes: minutes)),
         note: note.text.trim(),
-        contacted: followed,
+        edit: t != null,
+        contacted: followed || (contacted && t != null),
       ),
     );
   }
@@ -460,7 +491,7 @@ class _EditorState extends State<Editor> {
             children: [
               Expanded(
                 child: Text(
-                  t == null ? 'New enquiry' : 'Set reminder',
+                  t == null ? 'New enquiry' : 'Update enquiry',
                   style: heading,
                 ),
               ),
@@ -595,11 +626,18 @@ class _EditorState extends State<Editor> {
                       Icons.event_note_outlined,
                       'Activity & follow-up',
                     ),
+                    if (t != null) ...[
+                      Text('Saved stage · ${t!.stage.label}'),
+                      if (t!.followed != null)
+                        Text('Last follow-up · ${stamp(t!.followed!.toLocal())}'),
+                      const SizedBox(height: 14),
+                    ],
                     DropdownButtonFormField<Activity>(
+                      key: ValueKey(stage),
                       isExpanded: true,
                       initialValue: stage,
-                      decoration: const InputDecoration(
-                        labelText: 'Latest activity',
+                      decoration: InputDecoration(
+                        labelText: t == null ? 'Latest activity' : 'Next stage',
                       ),
                       items: [
                         for (final a in Activity.values)
@@ -623,20 +661,52 @@ class _EditorState extends State<Editor> {
                               ),
                             ),
                       ],
-                      onChanged: (a) => setState(() {
-                        stage = a!;
-                        custom = null;
-                        hours = null;
-                        error = '';
-                      }),
+                      onChanged: selectStage,
                     ),
+                    if (t != null && t!.open) ...[
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final a in suggestions)
+                            ChoiceChip(
+                              key: ValueKey('stage-${a.name}'),
+                              label: Text(a.label),
+                              selected: stage == a,
+                              onSelected: (_) => selectStage(a),
+                            ),
+                        ],
+                      ),
+                      Text(stage.hours == 0
+                          ? 'Saving will stop reminders for this enquiry.'
+                          : stage == Activity.interested && !quoteEnabled
+                          ? 'Next step · Arrange a site visit'
+                          : 'Next step · ${stage.action}'),
+                      if (!contacted && stage.hours > 0)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Log a new follow-up'),
+                          subtitle: const Text('Already logged? Leave this off.'),
+                          value: followed,
+                          onChanged: (v) => setState(() {
+                            followed = v == true;
+                            if (followed && custom == t!.due &&
+                                !t!.due.isAfter(DateTime.now())) custom = null;
+                          }),
+                        ),
+                    ],
                     if (widget.team != null)
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('I spoke with this customer'),
-                        subtitle: const Text('Tick after a conversation or meeting.'),
+                        subtitle: const Text('Also logs this contact for the attendance report.'),
                         value: contacted,
-                        onChanged: (v)=>setState(()=>contacted=v==true),
+                        onChanged: (v) => setState(() {
+                          contacted = v == true;
+                          if (contacted) {
+                            followed = false;
+                            if (custom == t?.due && custom?.isAfter(DateTime.now()) == false) custom = null;
+                          }
+                        }),
                       ),
                     if (stage.hours > 0) ...[
                       const SizedBox(height: 10),
@@ -792,37 +862,9 @@ class _EditorState extends State<Editor> {
                     field(note, 'Activity note'),
                   ], pad: 14),
                   if (t != null && t!.open && stage.hours > 0)
-                    OutlinedButton(
-                      onPressed: () {
-                        if (custom == null ||
-                            custom == t?.due ||
-                            !custom!.isAfter(DateTime.now())) {
-                          custom = null;
-                          hours ??= 24;
-                        }
-                        followed = true;
-                        note.text = [
-                          'Followed up',
-                          if (note.text.trim().isNotEmpty) note.text.trim(),
-                        ].join(' · ');
-                        save();
-                      },
-                      child: const Text('Followed up · schedule next'),
-                    ),
-                  if (t != null && t!.open)
                     Wrap(
                       alignment: WrapAlignment.center,
                       children: [
-                        if (!t!.job)
-                          TextButton(
-                            onPressed: () {
-                              stage = Activity.missed;
-                              custom = null;
-                              hours = null;
-                              save();
-                            },
-                            child: const Text('No answer'),
-                          ),
                         if (!t!.job)
                           TextButton(
                             onPressed: () => closeRecord(Activity.closed),
@@ -996,8 +1038,12 @@ class _EditorState extends State<Editor> {
                       ),
                     ),
                     child: Text(
-                      stage.hours == 0
-                          ? 'Close enquiry'
+                      stage == Activity.rejected
+                          ? 'Close as not interested'
+                          : stage == Activity.confirmed && t?.stage != stage
+                          ? 'Confirm work'
+                          : t != null && t!.stage != stage
+                          ? 'Save · ${stage.label}'
                           : t == null
                           ? 'Save enquiry'
                           : 'Save changes',
